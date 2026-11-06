@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  index.html — الصفحة الوحيدة في الموقع (كل الشاشات تُرسم داخل <main id="app">)
+  ترتيب تحميل الملفات مهم:
+    1) KaTeX            : عرض المعادلات الرياضية (محفوظة داخل مجلد vendor فلا تحتاج إنترنت)
+    2) config.js        : إعداداتك (قاعدة البيانات، عدد الأسئلة، الأقفال)
+    3) engine/graph     : محرك الأسئلة والرسوم
+    4) curriculum.js    : فهرس الفصول والدروس
+    5) lessons/*.js     : مولّد أسئلة كل درس  ← عند إضافة درس جديد أضف سطره هنا
+    6) db.js            : تسجيل الدخول وحفظ النتائج
+    7) progress.js      : حساب التقدم والإتقان والأقفال
+    8) app.js           : الشاشات والتنقل
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Math | رياضيات ثاني ثانوي</title>
+  <meta name="theme-color" content="#ffffff">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">Ma<span>th</span></a>
+    <button class="authbtn" id="authBtn">تسجيل الدخول</button>
+  </header>
+  <main class="wrap" id="app"></main>
+  <div id="modal"></div>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+
+  <script src="js/config.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/graph.js"></script>
+  <script src="js/curriculum.js"></script>
+
+  <!-- مولّدات الدروس: أضف هنا سطر كل درس جديد -->
+  <script src="js/lessons/1-1.js"></script>
+  <script src="js/lessons/1-2.js"></script>
+  <script src="js/lessons/1-3.js"></script>
+  <script src="js/lessons/1-4.js"></script>
+  <script src="js/lessons/1-5.js"></script>
+  <script src="js/lessons/1-6.js"></script>
+
+  <script src="js/db.js"></script>
+  <script src="js/progress.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
