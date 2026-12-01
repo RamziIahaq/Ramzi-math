@@ -13,7 +13,7 @@ css = rd('css/style.css')
 src = rd('index.html')
 body = re.search(r'<body>(.*)</body>', src, re.S).group(1)
 body = re.sub(r'\s*<script[^>]*src=[^>]*></script>', '', body)       # نزيل وسوم السكربت الخارجية
-scripts = ['vendor/katex/katex.min.js', 'vendor/katex/auto-render.min.js', 'js/config.js', 'js/engine.js', 'js/graph.js', 'js/curriculum.js'] \
+scripts = ['vendor/katex/katex.min.js', 'vendor/katex/auto-render.min.js', 'js/config.js', 'js/engine.js', 'js/graph.js', 'js/curriculum.js', 'js/content.js', 'js/skills.js'] \
     + sorted('js/lessons/' + f for f in os.listdir('js/lessons') if f.endswith('.js')) + ['js/db.js', 'js/progress.js', 'js/app.js']
 js = '<script>window.__MEM_ROUTE = true;</script>\n' + '\n'.join('<script>\n' + rd(p) + '\n</script>' for p in scripts)
 out = ('<title>Math ثاني ثانوي</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n'

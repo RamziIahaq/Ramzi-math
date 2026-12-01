@@ -24,13 +24,13 @@ create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
 -- 2) جدول المحاولات: كل اختبار ينهيه الطالب يُحفظ هنا
---    kind: lesson (درس) | chapter (اختبار فصل) | final (نهائي)
+--    kind: lesson (درس) | chapter (اختبار فصل) | final (نهائي) | fix (اختبار إتقان من «معالجة الأخطاء»)
 --    ref : رقم الدرس مثل 1-3 أو رقم الفصل أو final
 --    items: تفاصيل كل سؤال (الدرس، القالب، البصمة، صح/خطأ) — تُستعمل لمنع التكرار
 create table if not exists public.attempts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  kind text not null check (kind in ('lesson','chapter','final')),
+  kind text not null check (kind in ('lesson','chapter','final','fix')),
   ref text not null,
   score int not null,
   total int not null,
@@ -58,3 +58,11 @@ create or replace view public.supervisor_summary as
   from public.attempts a join public.profiles p on p.id = a.user_id
   order by a.created_at desc;
 revoke all on public.supervisor_summary from anon, authenticated;
+
+
+-- =====================================================================
+-- ترقية قاعدة موجودة مسبقًا (شغّل هذا الجزء فقط إذا أنشأت الجدول قبل إضافة «معالجة الأخطاء»):
+--   alter table public.attempts drop constraint if exists attempts_kind_check;
+--   alter table public.attempts add constraint attempts_kind_check
+--     check (kind in ('lesson','chapter','final','fix'));
+-- =====================================================================

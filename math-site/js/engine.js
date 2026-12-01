@@ -104,6 +104,95 @@
     flipOp(op) { return { '<=': '>=', '>=': '<=', '<': '>', '>': '<' }[op]; },
     flipStrict(op) { return { '<=': '<', '>=': '>', '<': '<=', '>': '>=' }[op]; },
     isStrict(op) { return op === '<' || op === '>'; },
+
+    /* ================= المصفوفات (الفصل 2) =================
+       المصفوفة = مصفوفة صفوف: [[1,2],[3,4]] (أعدادًا أو نصوصًا مثل 'x+1') */
+    mat(rows) { return `\\begin{bmatrix} ${rows.map(r => r.join(' & ')).join(' \\\\ ')} \\end{bmatrix}`; },   // [ ]
+    vmat(rows) { return `\\begin{vmatrix} ${rows.map(r => r.join(' & ')).join(' \\\\ ')} \\end{vmatrix}`; },   // | | محددة
+    matRand(r, c, lo, hi) { return Array.from({ length: r }, () => Array.from({ length: c }, () => U.int(lo, hi))); },
+    matAdd(A, B) { return A.map((row, i) => row.map((v, j) => v + B[i][j])); },
+    matSub(A, B) { return A.map((row, i) => row.map((v, j) => v - B[i][j])); },
+    matScale(k, A) { return A.map(row => row.map(v => k * v)); },
+    matMul(A, B) { return A.map(row => B[0].map((_, j) => row.reduce((s, v, k) => s + v * B[k][j], 0))); },
+    matT(A) { return A[0].map((_, j) => A.map(row => row[j])); },
+    matKey(A) { return JSON.stringify(A); },
+    det2(A) { return A[0][0] * A[1][1] - A[0][1] * A[1][0]; },
+    det3(A) {
+      return A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+    },
+    // خيارات مصفوفة: الإجابة الصحيحة M + أخطاء معقولة (أخطاء مقترحة extras ثم تغيير عنصر واحد أو عكس إشارته أو تدوير المصفوفة)
+    matOpts(M, extras) {
+      const key = U.matKey(M), seen = new Set([key]), out = [];
+      const add = m => { const k = U.matKey(m); if (!seen.has(k)) { seen.add(k); out.push(m); } };
+      (extras || []).forEach(add);
+      if (M.length !== M[0].length) add(U.matT(M));
+      for (let t = 0; t < 40 && out.length < 8; t++) {
+        const m = M.map(row => row.slice()), i = U.int(0, M.length - 1), j = U.int(0, M[0].length - 1), kind = U.int(0, 2);
+        m[i][j] = kind === 0 ? -m[i][j] : kind === 1 ? m[i][j] + U.pick([-2, -1, 1, 2]) : m[i][j] * 2;
+        add(m);
+      }
+      return { correct: `$${U.mat(M)}$`, wrong: out.map(m => `$${U.mat(m)}$`) };
+    },
+
+    /* ================= كثيرات الحدود (الفصل 3) =================
+       كثيرة الحدود = معاملاتها من الدرجة الأعلى للأدنى: [1,-2,3] تعني x^2 - 2x + 3 */
+    poly(c, v) {
+      v = v || 'x'; const n = c.length - 1;
+      return U.expr(c.map((k, i) => { const p = n - i; return [k, p === 0 ? '' : p === 1 ? v : `${v}^${p > 9 ? '{' + p + '}' : p}`]; }));
+    },
+    polyTrim(A) { let i = 0; while (i < A.length - 1 && A[i] === 0) i++; return A.slice(i); },
+    polyAdd(A, B) { const n = Math.max(A.length, B.length), a = Array(n - A.length).fill(0).concat(A), b = Array(n - B.length).fill(0).concat(B); return U.polyTrim(a.map((v, i) => v + b[i])); },
+    polyScale(k, A) { return A.map(v => k * v); },
+    polySub(A, B) { return U.polyAdd(A, U.polyScale(-1, B)); },
+    polyMul(A, B) { const r = Array(A.length + B.length - 1).fill(0); A.forEach((a, i) => B.forEach((b, j) => { r[i + j] += a * b; })); return r; },
+    polyEval(A, x) { return A.reduce((s, c) => s * x + c, 0); },                       // طريقة هورنر
+    polyKey(A) { return JSON.stringify(U.polyTrim(A)); },
+    // قسمة طويلة على مقسوم عليه أحادي (معامله الرئيس 1): يرجع {q, r}
+    polyDiv(N, D) {
+      let rem = N.slice(); const q = [];
+      while (rem.length >= D.length) {
+        const c = rem[0] / D[0]; q.push(c);
+        for (let i = 0; i < D.length; i++) rem[i] -= c * D[i];
+        rem.shift();
+      }
+      return { q: q.length ? q : [0], r: U.polyTrim(rem.length ? rem : [0]) };
+    },
+    // خيارات كثيرة حدود: الصحيحة + أخطاء معقولة (تغيير معامل أو عكس إشارته) + أخطاء مقترحة
+    polyOpts(P, extras, v) {
+      P = U.polyTrim(P); const seen = new Set([U.polyKey(P)]), out = [];
+      const add = m => { m = U.polyTrim(m); const k = U.polyKey(m); if (!seen.has(k)) { seen.add(k); out.push(m); } };
+      (extras || []).forEach(add);
+      for (let t = 0; t < 40 && out.length < 8; t++) {
+        const m = P.slice(), i = U.int(0, P.length - 1), kind = U.int(0, 2);
+        m[i] = kind === 0 ? -m[i] : kind === 1 ? m[i] + U.pick([-2, -1, 1, 2]) : m[i] * 2;
+        if (i === 0 && m[0] === 0) continue;
+        add(m);
+      }
+      return { correct: `$${U.poly(P, v)}$`, wrong: out.map(m => `$${U.poly(m, v)}$`) };
+    },
+
+    /* ================= الأعداد المركبة ================= */
+    cx(a, b) { return U.expr([[a, ''], [b, 'i']]); },                                  // a + bi
+
+    /* ================= الجذور (الفصل 4) ================= */
+    // تبسيط √n → [خارج, داخل] بحيث n = خارج² × داخل
+    sqrtSimp(n) { let out = 1, inn = n; for (let f = 2; f * f <= inn; f++) while (inn % (f * f) === 0) { inn /= f * f; out *= f; } return [out, inn]; },
+    // k√m بصيغة LaTeX
+    radTex(k, m) {
+      if (k === 0) return '0';
+      if (m === 1) return `${k}`;
+      return (k === 1 ? '' : k === -1 ? '-' : `${k}`) + `\\sqrt{${m}}`;
+    },
+    // مجموع حدود جذرية: [[k, m], ...] ← k√m مع حد حر عند m = 1
+    radExpr(terms) {
+      let s = '';
+      for (const [k, m] of terms) {
+        if (k === 0) continue;
+        const body = m === 1 ? `${Math.abs(k)}` : (Math.abs(k) === 1 ? '' : `${Math.abs(k)}`) + `\\sqrt{${m}}`;
+        if (s === '') s = (k < 0 ? '-' : '') + body; else s += (k < 0 ? ' - ' : ' + ') + body;
+      }
+      return s === '' ? '0' : s;
+    },
   };
 
   /* ================= 3) تسجيل المولّدات وتحويلها لأسئلة ================= */
@@ -170,7 +259,8 @@
 
   /* ================= 4) بناء الاختبارات ================= */
   // hist = { fps:Set بصمات أسئلة سابقة, lastTpl:{lessonId:Set قوالب المحاولة السابقة} }
-  function emptyHist() { return { fps: new Set(), lastTpl: {} }; }
+  // weak = { 'درس:قالب': وزن الضعف } تأتي من Progress.weakWeights (المهارات التي أخطأ فيها الطالب)
+  function emptyHist() { return { fps: new Set(), lastTpl: {}, weak: {} }; }
 
   // n سؤالًا من درس واحد: قوالب مختلفة، ونفضّل القوالب التي لم تظهر في المحاولة السابقة
   function lessonQuestions(lessonId, n, hist, usedNow) {
@@ -181,7 +271,11 @@
     const last = hist.lastTpl[lessonId] || new Set();
     const fresh = tpls.filter(t => !last.has(t.fullId));
     const stale = tpls.filter(t => last.has(t.fullId));
-    const order = fresh.concat(stale);
+    let order = fresh.concat(stale);
+    // خوارزمية التكيّف: ندخل المهارات الضعيفة أولًا (بحد أقصى نصف الأسئلة) حتى لا يصير الاختبار كله من نقطة الضعف
+    const w = hist.weak || {};
+    const weakTpls = order.filter(t => (w[t.fullId] || 0) > 0).sort((a, b) => w[b.fullId] - w[a.fullId]).slice(0, Math.ceil(n / 2));
+    if (weakTpls.length) order = weakTpls.concat(order.filter(t => !weakTpls.includes(t)));
     const qs = [];
     for (let i = 0; i < n; i++) {
       const tpl = order[i % order.length];
@@ -195,7 +289,16 @@
 
   // اختبار درس (5 أسئلة افتراضيًا)
   function makeLessonQuiz(lessonId, n, hist) {
-    return lessonQuestions(lessonId, n, hist, new Set());
+    return U.shuffle(lessonQuestions(lessonId, n, hist, new Set()));
+  }
+
+  // n سؤالًا من قالب واحد (مهارة واحدة) بدون تكرار — يُستعمل في معالجة الأخطاء
+  function makeSkillQuiz(fullId, n, hist) {
+    const [lessonId] = fullId.split(':'), tpl = templatesOf(lessonId).find(t => t.fullId === fullId);
+    if (!tpl) return [];
+    const used = new Set(hist && hist.fps ? hist.fps : []), qs = [];
+    for (let i = 0; i < n; i++) { const q = realize(tpl, used); used.add(q.fp); qs.push(q); }
+    return qs;
   }
 
   // اختبار مختلط حسب خطة: [{lessonId, count}] ثم يُخلط الترتيب
@@ -214,5 +317,5 @@
     return order.map(id => ({ lessonId: id, count: base + (rem-- > 0 ? 1 : 0) }));
   }
 
-  root.MathEngine = { U, register, has, templatesOf, realize, makeLessonQuiz, makeMixedQuiz, spread, emptyHist, statementQ, REG };
+  root.MathEngine = { U, register, has, templatesOf, realize, makeLessonQuiz, makeSkillQuiz, makeMixedQuiz, spread, emptyHist, statementQ, REG };
 })();

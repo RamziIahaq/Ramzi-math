@@ -1,119 +1,193 @@
-# Math — Free Practice for Saudi Secondary Math
+# Math — تدريب مجاني على رياضيات المرحلة الثانوية (السعودية)
 
-A free, no-ads practice website for Saudi secondary-school mathematics, built by a student, for students.
-Pick a lesson, answer 5 questions, see your score, and review every mistake with a step-by-step solution.
-Retake it and you get **new numbers and new options every time**, so you learn the idea instead of memorizing answers.
+**[English](README.md)** · موقع مجاني بلا إعلانات لتدريب طلاب المرحلة الثانوية في المملكة على الرياضيات، صممه طالب لزملائه الطلاب.
 
-**Live site:** [add your link here]
+اختر درسًا، اقرأ الشرح، أجب عن 5 أسئلة، شاهد درجتك، ثم راجع كل خطأ بحلّ خطوة بخطوة.
+وعند إعادة الاختبار تحصل على **أرقام وخيارات جديدة في كل مرة**، فتتعلم الفكرة ولا تحفظ الإجابات.
 
-## Why I built it
+**رابط الموقع:** _ضع رابطك هنا_
 
-I'm Ramzi Ishaq, a secondary-school student. I kept struggling with math from the textbook alone:
-a few examples, a few exercises, and no way to check why I got something wrong.
-So I decided to build the practice tool I wished I had, and share it with my classmates for free.
+---
 
-My plan is to release it chapter by chapter, test it with my class, fix what is wrong, and then add the
-other secondary grades (Grade 10 and Grade 12). It will stay completely free.
+## المحتويات
 
-## What it does
+- [لماذا بنيت الموقع](#لماذا-بنيت-الموقع)
+- [المميزات](#المميزات)
+- [الوضع الحالي](#الوضع-الحالي)
+- [التشغيل السريع](#التشغيل-السريع)
+- [ربط قاعدة البيانات (Supabase)](#ربط-قاعدة-البيانات-supabase)
+- [هيكل المشروع](#هيكل-المشروع)
+- [كيف يعمل الموقع](#كيف-يعمل-الموقع)
+- [إضافة درس جديد](#إضافة-درس-جديد)
+- [تشغيل الاختبارات](#تشغيل-الاختبارات)
+- [خطة العمل](#خطة-العمل)
+- [الملاحظات](#الملاحظات)
+- [إخلاء مسؤولية](#إخلاء-مسؤولية)
 
-- **Lessons:** each lesson has a 5-question practice quiz.
-- **Instant results:** your score appears after the last question, with a mastery level for the lesson
-  (Mastered, Proficient, Learning, Needs practice).
-- **Mistake review:** see the options you chose, the correct answer, and a simple algebraic solution.
-- **Always-new questions:** retaking a quiz never gives the same question twice.
-- **Chapter tests:** unlock after you finish a chapter's lessons, and mix questions from all of its lessons.
-- **Final exam:** 40 mixed questions across the chapters, with a timer, a question navigator, and flags for review.
-- **Variety:** not only equations. You also get concept questions, true/false statements, graphs, number lines,
-  tables, and word problems.
-- **Accounts:** sign in to keep your progress on any device (optional).
-- **Works on phones**, in Arabic (right-to-left), with proper math typesetting.
+## لماذا بنيت الموقع
 
-## Current status
+أنا رمزي إسحاق، طالب في المرحلة الثانوية. كنت أجد صعوبة في الرياضيات من الكتاب وحده:
+أمثلة قليلة، وتمارين قليلة، ولا طريقة أعرف بها *لماذا* أخطأت.
+فقررت أن أبني أداة التدريب التي كنت أتمنى وجودها وأشاركها زملائي مجانًا.
 
-| Chapter | Status |
-|---|---|
-| 1. Functions and Inequalities (6 lessons) | Ready |
-| 2. Matrices | Coming soon |
-| 3. Polynomials and Polynomial Functions | Coming soon |
-| 4. Inverse Relations, Radical Functions | Coming soon |
-| Final exam | Ready (uses the chapters that are available) |
+الخطة: أنشر الموقع فصلًا فصلًا، وأجربه مع صفي، وأصلح الأخطاء، ثم أضيف بقية الصفوف الثانوية
+(أول ثانوي وثالث ثانوي). وسيبقى مجانيًا بالكامل.
 
-## How it works (the algorithms)
+## المميزات
 
-### 1. Question generators instead of a fixed question bank
-Every lesson is a set of **question templates**. A template is one idea (for example,
-"solve an absolute value inequality"). Each time a quiz starts, the template picks fresh random numbers,
-builds the question, computes the correct answer **with code**, and builds three wrong options from
-common student mistakes (sign errors, flipping an inequality, mixing up "and" with "or").
-The answer is calculated, not typed by hand, so it cannot be mistyped.
+- **صفحة لكل درس:** ملخص وشرح كامل وأمثلة محلولة من السهل إلى الصعب، ثم زر **أكمل** (الدرس التالي) أو **اختبر نفسك**.
+- **أسئلة جديدة دائمًا:** كل اختبار يُولَّد بالكود، وإعادة الاختبار لا تكرر نفس السؤال.
+- **مراجعة الأخطاء:** ترى إجابتك والإجابة الصحيحة وحلًّا خطوة بخطوة يشرح الخطأ المحتمل.
+- **معالجة الأخطاء:** يتتبع الموقع المهارات التي تتكرر فيها أخطاؤك، ويذكر السبب المحتمل، ويعيد شرح الأساسيات بأمثلة متدرجة، ثم تدريب موجّه بتصحيح فوري، وينتهي باختبار إتقان لا يُحسب نجاحًا إلا بإجابة كل أسئلته صحيحة.
+- **اختبارات الفصول والاختبار النهائي:** يفتح اختبار الفصل بعد إنهاء دروسه، والنهائي 40 سؤالًا مختلطًا بمؤقت ومستعرض أسئلة وعلامات للمراجعة.
+- **مستويات الإتقان** لكل درس: متقن، متمكن، قيد التعلم، يحتاج تدريب.
+- **أنواع أسئلة متنوعة:** معادلات، أسئلة مفاهيم، صح وخطأ، رسوم بيانية، خطوط أعداد، جداول، مصفوفات، محددات، ومسائل لفظية.
+- **حسابات اختيارية** لحفظ تقدمك على أي جهاز (وبدونها يبقى التقدم على جهازك).
+- **يعمل على الجوال**، بالعربية (من اليمين لليسار)، مع كتابة رياضية سليمة بـ KaTeX.
 
-### 2. Plausible wrong options
-Wrong options are not random numbers. Each one comes from a real mistake. For example, for
-`|2x - 9| >= 9` one wrong option is the answer with the signs of the endpoints swapped.
-Because of this, the mistake review can explain *why* an option is wrong.
+## الوضع الحالي
 
-### 3. No repeated questions
-Every generated question gets a short fingerprint (a hash of its text, its correct answer and its figure).
-The site remembers the fingerprints of your previous attempts and avoids them.
-It also prefers templates you did not see in your last attempt, so retakes test different ideas,
-not just different numbers.
+| الفصل | عدد الدروس | الحالة |
+|---|---|---|
+| 1. الدوال والمتباينات | 6 | ✅ جاهز |
+| 2. المصفوفات | 5 | ✅ جاهز |
+| 3. كثيرات الحدود ودوالها | 8 | ✅ جاهز (جديد) |
+| 4. العلاقات والدوال العكسية والجذرية | 7 | ✅ جاهز (جديد) |
+| الاختبار النهائي | — | ✅ جاهز (يخلط الفصول الأربعة) |
 
-### 4. Graphs are drawn by code
-Number lines, inequality regions, absolute value graphs, and feasible regions are drawn as SVG
-by a small geometry engine. It clips half-planes to compute the shaded region, finds the vertices of
-a region by intersecting boundary lines, and tests points against each inequality.
-The picture and the answer come from the same data, so they always agree.
+- **الفصل الثاني (المصفوفات):** مقدمة في المصفوفات، العمليات، الضرب، المحددات وقاعدة كرامر، والنظير الضربي وأنظمة المعادلات.
+- **الفصل الثالث (كثيرات الحدود):** الأعداد المركبة، القانون العام والمميز، العمليات على كثيرات الحدود، القسمة، دوال كثيرات الحدود، حل المعادلات، نظريتا الباقي والعوامل، الجذور والأصفار.
+- **الفصل الرابع (الدوال العكسية والجذرية):** العمليات على الدوال، العلاقات والدوال العكسية، دوال ومتباينات الجذر التربيعي، الجذور النونية، العبارات الجذرية، الأسس النسبية، والمعادلات والمتباينات الجذرية.
 
-### 5. Automatic accuracy testing
-Before a lesson is published, a test script generates thousands of questions per template and checks that:
-- there are exactly 4 options, all different, and exactly one is correct;
-- the correct answer matches an **independent** calculation. For example, linear programming answers are
-  checked by scanning every integer point inside the region;
-- no question contains broken math formatting (like `+ -3` or `1x`);
-- repeated attempts never repeat a question.
+**الأرقام:** 26 درسًا · 265 قالب أسئلة · نحو 530,000 سؤال ولّدها آخر اختبار شامل بدون أي خطأ.
 
-So far the test has generated about 177,000 questions from 59 templates with 0 errors.
-Automatic tests do not replace a teacher's review, so teacher feedback is welcome.
+## التشغيل السريع
 
-### 6. Mastery levels
-For each lesson the site looks at your best score from your last two attempts:
-5/5 = Mastered, 4/5 = Proficient, 3/5 = Learning, 2/5 or less = Needs practice.
-The home page suggests the next lesson to do, or the next one to strengthen.
+لا يحتاج الموقع إلى أي بناء أو مكتبات. افتح `index.html` في المتصفح، أو شغّل خادمًا بسيطًا:
 
-### 7. Chapter tests and the final exam
-A chapter test takes 2 questions from each lesson of the chapter and shuffles them.
-The final exam splits its 40 questions evenly across the available chapters, then across each
-chapter's lessons. After the exam you see your score per lesson, with a link to practice the weak ones.
+```bash
+python3 -m http.server 8000   # ثم افتح http://localhost:8000
+```
 
-### 8. Saving progress
-If a database is connected, each finished quiz is saved to your account
-(score, time, and which question types you answered correctly).
-Each student can only see their own results.
-Without a database, the site still works and keeps progress on the device.
-An unfinished quiz is saved automatically, so refreshing the page does not lose it.
+ويمكن استضافته مجانًا على أي استضافة ثابتة (GitHub Pages أو Netlify أو Cloudflare Pages…).
 
-## Tech
+**مهم قبل فتح الموقع للطلاب:** غيّر `UNLOCK_EVERYTHING` إلى `false` في `js/config.js`
+(القيمة `true` وضع مراجعة يفتح كل الاختبارات).
 
-Plain HTML, CSS and JavaScript (no frameworks, no build step), KaTeX for math, and Supabase for accounts
-and storage. It runs by opening `index.html`, and it can be hosted for free on any static host.
+**معاينة في ملف واحد:** الأمر `python3 build-single.py out.html` يدمج الموقع كله في ملف HTML واحد.
 
-## Roadmap
+## ربط قاعدة البيانات (Supabase)
 
-- [ ] Chapters 2, 3 and 4 of Grade 11
-- [ ] Grade 10 (first secondary)
-- [ ] Grade 12 (third secondary)
-- [ ] Hints during a quiz
-- [ ] Teacher dashboard to see class results
+هذه الخطوة اختيارية؛ بدونها يعمل الموقع ويحفظ التقدم على جهاز الطالب فقط.
 
-## Feedback
+1. أنشئ مشروعًا مجانيًا في [supabase.com](https://supabase.com).
+2. من **SQL Editor ← New query** الصق محتوى الملف `supabase/schema.sql` كاملًا واضغط **Run**.
+3. من **Project Settings ← API** انسخ **Project URL** و **anon public key** وضعهما في `js/config.js`:
+   ```js
+   SUPABASE_URL: "https://xxxx.supabase.co",
+   SUPABASE_ANON_KEY: "المفتاح العام",
+   ```
+4. كل طالب يرى نتائجه فقط (الأمان على مستوى الصفوف مفعّل في الملف). أما عرض `supervisor_summary` فتراه أنت من **Table Editor** ولا يراه الطلاب.
 
-Found a wrong answer or an unclear solution? Please tell me. Every report makes the site better for everyone.
-Contact: [add your email or username here]
+> استعمل المفتاح **anon** فقط في `config.js`، ولا تضع مفتاح `service_role` أبدًا في ملفات الموقع.
 
-## Disclaimer
+إذا كان جدول `attempts` موجودًا عندك من قبل إضافة «معالجة الأخطاء»، شغّل مرة واحدة الترقية الصغيرة
+الموجودة في أسفل `supabase/schema.sql` (تسمح بنوع المحاولة `fix`).
 
-This is an independent student project. It is not affiliated with or endorsed by the Ministry of Education
-or any textbook publisher. All questions are original and generated by code, not copied from any book.
+## هيكل المشروع
 
-Built by **Ramzi Ishaq**. Developed with the help of Claude (an AI assistant by Anthropic).
+```
+index.html            الصفحة الوحيدة؛ كل الشاشات تُرسم داخل <main id="app">
+css/style.css         التنسيقات
+js/config.js          الإعدادات: مفاتيح القاعدة، عدد الأسئلة، الأقفال
+js/curriculum.js      فهرس الفصول والدروس (الأسماء والترتيب)
+js/content.js         شرح الدروس: ملخص وأقسام وأمثلة متدرجة
+js/skills.js          وصف كل قالب أسئلة (يستعمله قسم معالجة الأخطاء)
+js/engine.js          محرك الأسئلة: أرقام عشوائية، صياغة LaTeX، بناء الاختبارات
+js/graph.js           محرك الرسوم SVG: خطوط الأعداد والمنحنيات والمناطق المظللة
+js/lessons/*.js       مولّدات الأسئلة، ملف لكل درس (1-1 … 4-7)
+js/progress.js        الإتقان والأقفال وتحليل المهارات
+js/db.js              الحسابات وحفظ النتائج (Supabase أو الجهاز)
+js/app.js             الشاشات والتنقل
+supabase/schema.sql   جداول القاعدة وقواعد الأمان
+tests/                الاختبارات الآلية
+```
+
+## كيف يعمل الموقع
+
+**مولّدات أسئلة بدل بنك ثابت.** كل درس مجموعة *قوالب*، والقالب = فكرة واحدة (مثل «أوجد نظير مصفوفة 2×2»).
+عند بدء الاختبار يختار القالب أرقامًا عشوائية جديدة، ويحسب الإجابة الصحيحة **بالكود**، ويبني ثلاثة خيارات خاطئة
+من أخطاء الطلاب الحقيقية (أخطاء الإشارات، نسيان معامل 1/المحددة، قلب الصفوف والأعمدة…).
+ولهذا تستطيع مراجعة الأخطاء أن تشرح *لماذا* الخيار خاطئ.
+
+**بدون تكرار.** لكل سؤال بصمة (تجزئة لنصه وإجابته وشكله). يتذكر الموقع بصمات محاولاتك السابقة
+ويفضّل القوالب التي لم تظهر لك في المحاولة الأخيرة.
+
+**الرسوم تُرسم بالكود.** خطوط الأعداد ومناطق المتباينات ومناطق الحل الممكنة رسوم SVG تُبنى من البيانات نفسها
+التي تُحسب منها الإجابة، فيتفق الرسم والجواب دائمًا.
+
+**اختبار دقة آلي.** قبل نشر أي درس يولّد سكربت آلاف الأسئلة لكل قالب ويتحقق من:
+
+- وجود 4 خيارات مختلفة بالضبط وواحد منها فقط صحيح؛
+- مطابقة الإجابة الصحيحة لحساب **مستقل**: مثلًا محددة 3×3 تُحسب في المولّد بالفك على الصف الأول
+  وتُفحص بطريقة ساروس، وحل كرامر يُفحص بالتعويض في المعادلتين، والنظير يُفحص بالتأكد من أن `A · adj(A) = D · I`؛
+- خلو الأسئلة من أخطاء الصياغة الرياضية (مثل `+ -3` أو `1x`)؛
+- عدم تكرار الأسئلة بين المحاولات.
+
+الاختبار الآلي لا يغني عن مراجعة المعلم، فملاحظات المعلمين مرحّب بها.
+
+**مستويات الإتقان.** أفضل درجة من آخر محاولتين: 5/5 متقن، 4/5 متمكن، 3/5 قيد التعلم، 2/5 فأقل يحتاج تدريب.
+
+**تتبع الأخطاء.** كل قالب = مهارة. تُعدّ المهارة **ضعيفة** إذا أخطأت في واحدة من آخر 3 إجابات عليها،
+و**متكررة** إذا أخطأت مرتين أو أكثر في آخر 5. المهارات الضعيفة تظهر في «معالجة الأخطاء» وتُقدَّم أولًا
+(حتى نصف الأسئلة) في اختبارك القادم. ولا تُحذف المهارة إلا باختبار إتقان من 5 أسئلة تجيبها كلها صحيحة.
+
+**حفظ التقدم.** عند ربط قاعدة بيانات يُحفظ كل اختبار منتهٍ في حسابك. والنتائج التي لم تصل (بدون إنترنت) تبقى على الجهاز
+وتُرسل لاحقًا. وبدون قاعدة بيانات يعمل الموقع ويحفظ التقدم على الجهاز. والاختبار غير المنتهي يُحفظ تلقائيًا فلا يضيع بتحديث الصفحة.
+
+## إضافة درس جديد
+
+مثلًا لإضافة الدرس `3-1`:
+
+1. **`js/lessons/3-1.js`** — استدعِ `MathEngine.register('3-1', [ …القوالب… ])`. القالب هو
+   `{ id, make() }` يرجع `{ stem, correct, wrong: [...], solution: [...], verify?: () => bool }`
+   (ويضاف `figure` للرسم). انسخ شكل `js/lessons/2-3.js`. أضف دائمًا دالة `verify` تعيد حساب الجواب بطريقة مختلفة.
+2. **`js/content.js`** — أضف مفتاح `'3-1'`: `summary` و`fundamentals` و`sections` و`examples` (مستويات 1 إلى 3، وكل مثال يربط بالقوالب عبر `skills`).
+3. **`js/skills.js`** — أضف سطر `'3-1:معرّف-القالب'` (`name` و`cause` و`tip`) لكل قالب.
+4. **`index.html`** — أضف `<script src="js/lessons/3-1.js"></script>` بجانب بقية الدروس.
+5. شغّل الاختبارات. يظهر الدرس «جاهزًا» تلقائيًا بمجرد وجود مولّده.
+
+وأدوات المصفوفات المساعدة للمولّدات موجودة في `engine.js` (`U.mat` و`U.vmat` و`U.matMul` و`U.det2` و`U.det3` و`U.matOpts` …).
+
+## تشغيل الاختبارات
+
+```bash
+node tests/test-generators.js 1500        # دقة كل قالب أسئلة
+node tests/test-generators.js 800 2-3     # درس واحد فقط
+node tests/test-app.js                    # تدفق الشاشات + محتوى الدروس + منطق معالجة الأخطاء
+node tests/preview.js 2-5 solve-AXB 2     # طباعة أسئلة حقيقية كنص للمراجعة البشرية
+```
+
+## خطة العمل
+
+- [x] ثاني ثانوي — الفصل 1: الدوال والمتباينات
+- [x] ثاني ثانوي — الفصل 2: المصفوفات
+- [x] ثاني ثانوي — الفصل 3: كثيرات الحدود ودوالها
+- [x] ثاني ثانوي — الفصل 4: العلاقات والدوال العكسية والجذرية
+- [ ] أول ثانوي
+- [ ] ثالث ثانوي
+- [ ] رسوم متحركة (Manim) داخل الدروس
+- [ ] تلميحات أثناء الاختبار
+- [ ] لوحة للمعلم لرؤية نتائج الصف
+
+## الملاحظات
+
+وجدت إجابة خاطئة أو حلًّا غير واضح؟ أخبرني من فضلك، فكل ملاحظة تحسّن الموقع للجميع.
+للتواصل: GitHub [RamziIahaq](https://github.com/RamziIahaq)
+
+## إخلاء مسؤولية
+
+هذا مشروع طلابي مستقل، وليس تابعًا لوزارة التعليم أو لأي ناشر كتب مدرسية ولا معتمدًا منهما.
+جميع الأسئلة أصلية ومولّدة بالكود وغير منقولة من أي كتاب.
+
+بناه **رمزي إسحاق** بمساعدة Claude (مساعد ذكاء اصطناعي من Anthropic).

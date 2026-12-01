@@ -4,11 +4,13 @@
    الأقسام (كل قسم موصوف بتعليق عربي):
    1) أدوات مساعدة: تهريب النص، عرض المعادلات، الإشعارات
    2) بناء الاختبارات (درس / فصل / نهائي) وحفظ الجلسة لاستئنافها
-   3) شاشة الرئيسية
+   3) شاشة الرئيسية (ثلاث بطاقات: الدرس التالي، المقرر، معالجة الأخطاء)
    4) شاشة المقرر (الفصول والدروس)
+   4ب) شاشة شرح الدرس (ملخص + شرح + أمثلة ثم «أكمل» أو «اختبر»)
    5) شاشة الاختبار (سؤال بسؤال)
    6) شاشة النتيجة
-   7) شاشة مراجعة الأخطاء
+   7) شاشة مراجعة الأخطاء بعد الاختبار
+   7ب) معالجة الأخطاء: لوحة المهارات الضعيفة ← تعلّم ← تدريب موجّه ← اختبار إتقان
    8) نافذة تسجيل الدخول
    9) الموجّه (الروابط #/...) والتشغيل
    ===================================================================== */
@@ -16,13 +18,18 @@
   'use strict';
   const C = window.APP_CONFIG, E = window.MathEngine, P = window.Progress, DB = window.DB;
   const app = document.getElementById('app');
-  const S = { att: [], quiz: null, last: null, timer: null };
+  const S = { att: [], quiz: null, last: null, timer: null, prac: null };
   const LET = ['أ', 'ب', 'ج', 'د'];
 
   /* ================= 1) أدوات مساعدة ================= */
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   // نص السؤال/الخيار → HTML (الرسوم SVG تُترك كما هي، والباقي يُهرَّب ثم تُحوَّل الأسطر)
   const rich = s => String(s).startsWith('<svg') ? String(s) : esc(s).replace(/\n/g, '<br>');
+  // نص الشرح → HTML: تهريب ثم **عريض** وأسطر جديدة (المعادلات $..$ تُرسم بعدها بـ KaTeX)
+  const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  const LV = { 1: ['سهل', 'lv1'], 2: ['متوسط', 'lv2'], 3: ['متقدم', 'lv3'] };
+  const skillsWord = n => n === 1 ? 'مهارة واحدة' : n === 2 ? 'مهارتان' : (n >= 3 && n <= 10) ? `${n} مهارات` : `${n} مهارة`;
+  const timesWord = n => n === 1 ? 'مرة' : n === 2 ? 'مرتين' : (n >= 3 && n <= 10) ? `${n} مرات` : `${n} مرة`;
   function typeset(el) {
     if (window.renderMathInElement) {
       try { window.renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); } catch (e) { console.warn(e); }
@@ -58,6 +65,12 @@
       const plan = ids.map(id => ({ lessonId: id, count: C.CHAPTER_QUESTIONS_PER_LESSON }));
       return { title: `اختبار الفصل ${ch.id}: ${ch.title}`, qs: E.makeMixedQuiz(plan, P.history(att, ids)) };
     }
+    if (kind === 'fix') {            // اختبار إتقان لمهارة واحدة (من معالجة الأخطاء)
+      const lid = String(ref).split(':')[0]; if (!P.ready(lid)) return null;
+      const qs = E.makeSkillQuiz(ref, C.FIX_TEST_QUESTIONS, P.history(att, [lid])); if (!qs.length) return null;
+      return { title: `اختبار إتقان: ${P.skillInfo(ref).name}`, qs };
+    }
+    if (kind !== 'final') return null;   // رابط غير معروف
     // الاختبار النهائي: نوزّع الأسئلة على الفصول الجاهزة ثم على دروس كل فصل
     const chs = P.readyChapters(); if (!chs.length) return null;
     const allIds = []; let plan = [];
@@ -81,7 +94,7 @@
   }
 
   async function finishQuiz() {
-    const q = S.quiz; q.finished = true; stopTimer();
+    const q = S.quiz; if (!q || q.finished) return; q.finished = true; stopTimer();
     const score = q.qs.reduce((s, x, i) => s + (q.ans[i] === x.answer ? 1 : 0), 0);
     const att = {
       kind: q.kind, ref: String(q.ref), score, total: q.qs.length, durationSec: Math.round((Date.now() - q.startedAt) / 1000),
@@ -99,17 +112,22 @@
     const total = P.readyChapters().flatMap(c => P.readyLessons(c)).length;
     const lessonAtt = S.att.filter(a => a.kind === 'lesson');
     const avg = lessonAtt.length ? Math.round(lessonAtt.reduce((s, a) => s + a.score / a.total, 0) / lessonAtt.length * 100) : null;
-    const u = DB.user();
+    const u = DB.user(), weak = P.weakSkills(S.att), rep = weak.filter(w => w.repeated).length;
+    const fixSub = weak.length ? `${skillsWord(weak.length)} تحتاج علاجًا${rep ? ` (${rep} منها تتكرر)` : ''}` : (S.att.length ? 'لا توجد أخطاء متكررة حاليًا، ممتاز!' : 'يتتبّع أخطاءك ويعلّمك كيف تعالجها');
     render(`
       <h1 class="hero">${u ? `أهلًا ${esc(u.name)}، ` : ''}وقت التدريب. يلا نبدأ!</h1>
       ${S.att.length ? `<div class="statline"><div class="stat"><b>${done}/${total}</b><span>دروس منجزة</span></div><div class="stat"><b>${S.att.length}</b><span>محاولات</span></div><div class="stat"><b>${avg === null ? '—' : avg + '%'}</b><span>متوسط الدروس</span></div></div>` : ''}
       ${nx ? `<div class="card"><div class="eyebrow">${nx.why === 'new' ? 'أكمل من حيث توقفت' : 'للتقوية'}</div>
         <div class="row"><div class="grow"><div class="title">الدرس ${nx.l.id}</div><div class="sub">${esc(nx.l.title)}</div></div>
-        <a class="btn" href="#/quiz/lesson/${nx.l.id}">${nx.why === 'new' ? 'ابدأ' : 'تدرّب'} ←</a></div></div>` : ''}
+        <a class="btn" href="#/lesson/${nx.l.id}">${nx.why === 'new' ? 'ابدأ' : 'راجع'} ←</a></div></div>` : ''}
       <div class="card"><div class="eyebrow">الرياضيات</div>
         <div class="row"><div class="tile">M<small>math</small></div>
           <div class="grow"><div class="title">رياضيات ثاني ثانوي</div><div class="sub">دروس واختبارات الفصول الأربعة</div></div>
-          <a class="btn" href="#/course">ابدأ ←</a></div></div>`);
+          <a class="btn" href="#/course">ابدأ ←</a></div></div>
+      <div class="card"><div class="eyebrow">معالجة الأخطاء</div>
+        <div class="row"><div class="tile alt">!<small>fix</small></div>
+          <div class="grow"><div class="title">معالجة الأخطاء</div><div class="sub">${fixSub}</div></div>
+          <a class="btn ${weak.length ? '' : 'ghost'}" href="#/fix">افتح ←</a></div></div>`);
   }
 
   /* ================= 4) المقرر ================= */
@@ -122,7 +140,7 @@
         const ok = P.ready(l.id), m = P.mastery(S.att, l.id);
         return `<div class="lrow"><span class="lnum">${l.id}</span>
           <div class="ltitle">${esc(l.title)}${m.best !== null ? `<span class="lbest">أفضل نتيجة: ${m.best}/${C.QUESTIONS_PER_LESSON} • ${m.tries} محاولة</span>` : ''}</div>
-          ${ok ? `<span class="chip ${m.cls}">${m.label}</span><a class="btn sm" href="#/quiz/lesson/${l.id}">${m.tries ? 'تدرّب' : 'ابدأ'}</a>` : `<span class="chip m-soon">قريبًا</span>`}</div>`;
+          ${ok ? `<span class="chip ${m.cls}">${m.label}</span><a class="btn sm" href="#/lesson/${l.id}">${m.tries ? 'ادخل' : 'ابدأ'}</a>` : `<span class="chip m-soon">قريبًا</span>`}</div>`;
       }).join('');
       const exam = rd.length ? `<div class="lrow exam"><span class="lnum">اختبار</span><div class="ltitle">اختبار الفصل ${ch.id}${cbest !== null ? `<span class="lbest">أفضل نتيجة: ${cbest}%</span>` : ''}</div>
         ${unl ? `<a class="btn sm" href="#/quiz/chapter/${ch.id}">${ca.length ? 'أعد' : 'ابدأ'}</a>` : lockHtml('أكمل الدروس لفتحه')}</div>` : '';
@@ -135,6 +153,35 @@
       <div class="card"><div class="eyebrow">الاختبار النهائي</div><div class="row"><div class="tile" style="font-size:26px">${C.FINAL_EXAM_QUESTIONS}</div>
         <div class="grow"><div class="title">اختبار شامل</div><div class="sub">${C.FINAL_EXAM_QUESTIONS} سؤالًا مختلطًا من الفصول الجاهزة${chs ? ` (${chs})` : ''}${fbest !== null ? ` • أفضل نتيجة ${fbest}%` : ''}</div></div>
         ${fu ? `<a class="btn" href="#/quiz/final">${fa.length ? 'أعد' : 'ابدأ'} ←</a>` : `<span class="sub">🔒 أنهِ اختبارات الفصول</span>`}</div></div>`);
+  }
+
+  /* ================= 4ب) شرح الدرس ================= */
+  const contentOf = id => (window.LESSON_CONTENT || {})[id] || null;
+  const nextReadyLesson = id => { let found = false; for (const ch of P.chapters()) for (const l of ch.lessons) { if (found && P.ready(l.id)) return l; if (l.id === id) found = true; } return null; };
+  function exampleHtml(ex, i, badge) {
+    const [lt, lc] = LV[ex.lv] || LV[2];
+    return `<div class="ex"><div class="exhead"><span class="chip ${lc}">${lt}</span>${badge ? `<span class="chip m-mastered">${badge}</span>` : ''}<span class="sub">مثال ${i}</span></div>
+      <div class="exq">${md(ex.q)}</div><ol class="steps">${ex.steps.map(t => `<li>${md(t)}</li>`).join('')}</ol></div>`;
+  }
+  function viewLesson(id) {
+    const f = P.findLesson(id), c = contentOf(id);
+    if (!f || !P.ready(id)) { render(`<div class="empty">هذا الدرس غير متاح بعد.<br><br><a class="btn ghost" href="#/course">رجوع</a></div>`); return; }
+    const nx = nextReadyLesson(id), m = P.mastery(S.att, id);
+    const body = c ? `
+      <div class="card sumcard"><div class="eyebrow">ملخص الدرس</div><ul class="plain">${c.summary.map(t => `<li>${md(t)}</li>`).join('')}</ul></div>
+      <h2 class="sect">الشرح الكامل</h2>
+      ${c.sections.map(sec => `<div class="card prose"><h3>${md(sec.h)}</h3>${(sec.p || []).map(t => `<p>${md(t)}</p>`).join('')}${sec.ul ? `<ul>${sec.ul.map(t => `<li>${md(t)}</li>`).join('')}</ul>` : ''}</div>`).join('')}
+      <h2 class="sect">أمثلة محلولة (من الأسهل إلى الأصعب)</h2>
+      ${c.examples.slice().sort((a, b) => a.lv - b.lv).map((ex, i) => exampleHtml(ex, i + 1)).join('')}`
+      : `<div class="card"><div class="empty" style="padding:20px 0">شرح هذا الدرس قيد الإعداد. يمكنك اختبار نفسك الآن.</div></div>`;
+    render(`<a class="back" href="#/course">→ الدروس</a>
+      <div class="lhead"><span class="lnum">${id}</span><h1 class="hero left">${esc(f.l.title)}</h1>${m.tries ? `<span class="chip ${m.cls}">${m.label}</span>` : ''}</div>
+      ${body}
+      <div class="card choose"><div class="title" style="font-size:19px">خلصت الدرس؟ اختر الخطوة التالية</div>
+        <div class="sub" style="margin:2px 0 12px">الاختبار ${C.QUESTIONS_PER_LESSON} أسئلة جديدة في كل مرة، وستعرف مستواك فورًا.</div>
+        <div class="qfoot" style="margin-top:0">
+          <a class="btn ghost" href="${nx ? '#/lesson/' + nx.id : '#/course'}">${nx ? `أكمل ← الدرس ${nx.id}` : 'أكمل ← العودة للدروس'}</a>
+          <a class="btn" href="#/quiz/lesson/${id}">اختبر نفسك</a></div></div>`);
   }
 
   /* ================= 5) شاشة الاختبار ================= */
@@ -167,7 +214,7 @@
     const refresh = nv => { q.idx = nv; saveSession(); paintQuestion(); };
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => { q.ans[i] = +b.dataset.k; saveSession(); paintQuestion(showNav, true); });
     const $ = id => document.getElementById(id);
-    $('qx').onclick = async () => { if (await ask('تريد الخروج من الاختبار؟ سيُحفظ تقدمك ويمكنك المتابعة لاحقًا.', 'خروج', 'متابعة الاختبار')) { stopTimer(); go('#/course'); } };
+    $('qx').onclick = async () => { if (await ask('تريد الخروج من الاختبار؟ سيُحفظ تقدمك ويمكنك المتابعة لاحقًا.', 'خروج', 'متابعة الاختبار')) { stopTimer(); go(q.kind === 'fix' ? '#/fix' : '#/course'); } };
     if ($('prev')) $('prev').onclick = () => refresh(i - 1);
     $('next').onclick = async () => {
       if (!canNext) return;
@@ -198,28 +245,39 @@
     const L = S.last || DB.store.get(lastKey());
     if (!L) return go('#/course');
     S.last = L;
-    const { quiz: q, score, total } = L, pct = Math.round(score / total * 100), [msg, col] = P.message(score, total);
-    const wrong = total - score, isLesson = q.kind === 'lesson';
+    const { quiz: q, score, total } = L, pct = Math.round(score / total * 100);
+    const wrong = total - score, isLesson = q.kind === 'lesson', isFix = q.kind === 'fix';
+    let [msg, col] = P.message(score, total), fixNote = '';
+    if (isFix) {
+      // معالجة الأخطاء: الإتقان الكامل فقط (كل الأسئلة صحيحة)
+      if (!wrong) { msg = 'أتقنت هذه المهارة! تم حل هذا الخطأ'; col = 'var(--green)'; }
+      else { msg = 'قريب، لم تُتقنها بعد. راجع أخطاءك ثم أعد الاختبار'; col = '#b26a00'; }
+      const nextWeak = P.weakSkills(S.att).find(w => w.key !== q.ref);
+      fixNote = !wrong && nextWeak ? `<div class="note" style="text-align:start;margin-top:12px">المهارة التالية التي تحتاج علاجًا: <b>${esc(P.skillInfo(nextWeak.key).name)}</b> <a class="link" href="#/fix/learn/${nextWeak.key}">عالجها الآن ←</a></div>` : '';
+    }
     // تفصيل حسب الدرس (للاختبارات المختلطة)
     let brk = '';
-    if (!isLesson) {
+    if (!isLesson && !isFix) {
       const per = {}; q.qs.forEach((x, i) => { const r = per[x.lessonId] = per[x.lessonId] || { ok: 0, n: 0 }; r.n++; if (q.ans[i] === x.answer) r.ok++; });
       brk = `<div class="brk"><b>أداؤك حسب الدرس</b>` + Object.keys(per).sort().map(id => {
         const r = per[id], p = Math.round(r.ok / r.n * 100);
-        return `<div class="lrow"><span class="lnum">${id}</span><div class="bar"><i style="width:${p}%;background:${p >= 80 ? 'var(--green)' : p >= 50 ? '#d99a2b' : 'var(--red)'}"></i></div><span class="pct">${r.ok}/${r.n}</span>${p < 70 ? `<a class="link" href="#/quiz/lesson/${id}">راجع</a>` : ''}</div>`;
+        return `<div class="lrow"><span class="lnum">${id}</span><div class="bar"><i style="width:${p}%;background:${p >= 80 ? 'var(--green)' : p >= 50 ? '#d99a2b' : 'var(--red)'}"></i></div><span class="pct">${r.ok}/${r.n}</span>${p < 70 ? `<a class="link" href="#/lesson/${id}">راجع</a>` : ''}</div>`;
       }).join('') + `</div>`;
     }
-    const nx = isLesson ? (() => { let found = false; for (const ch of P.chapters()) for (const l of ch.lessons) { if (found && P.ready(l.id)) return l; if (l.id === q.ref) found = true; } return null; })() : null;
-    const again = isLesson ? `#/quiz/lesson/${q.ref}?new=1` : (q.kind === 'chapter' ? `#/quiz/chapter/${q.ref}?new=1` : '#/quiz/final?new=1');
+    const nx = isLesson ? nextReadyLesson(q.ref) : null;
+    const again = isLesson ? `#/quiz/lesson/${q.ref}?new=1` : isFix ? `#/quiz/fix/${q.ref}?new=1` : (q.kind === 'chapter' ? `#/quiz/chapter/${q.ref}?new=1` : '#/quiz/final?new=1');
+    const relearn = isFix ? (wrong ? `<a class="btn ghost" href="#/fix/learn/${q.ref}">أعد الشرح والأمثلة</a>` : '')
+      : (isLesson && wrong && contentOf(q.ref) ? `<a class="btn ghost" href="#/lesson/${q.ref}">راجع شرح الدرس</a>` : '');
     render(`<div class="card result"><div class="eyebrow" style="justify-content:center">${esc(q.title)}</div>
       <div class="ring" style="--p:${pct};--c:${col}"><div>${score}/${total}<small>${pct}%</small></div></div>
       <h2 style="color:${col}">${msg}</h2>
-      <div class="sub">${L.durationSec ? `الزمن: ${fmtTime(L.durationSec)}` : ''}</div>
+      <div class="sub">${L.durationSec ? `الزمن: ${fmtTime(L.durationSec)}` : ''}</div>${fixNote}
       <div class="actions">
         ${wrong ? `<a class="btn" href="#/review">مراجعة الأخطاء (${wrong})</a>` : ''}
+        ${relearn}
         <a class="btn ${wrong ? 'ghost' : ''}" href="${again}">إعادة الاختبار بأسئلة جديدة</a>
-        ${nx ? `<a class="btn ghost" href="#/quiz/lesson/${nx.id}">الدرس التالي: ${nx.id}</a>` : ''}
-        <a class="btn ghost" href="#/course">العودة للدروس</a></div>${brk}</div>`);
+        ${nx ? `<a class="btn ghost" href="#/lesson/${nx.id}">الدرس التالي: ${nx.id}</a>` : ''}
+        ${isFix ? `<a class="btn ghost" href="#/fix">العودة لمعالجة الأخطاء</a>` : `<a class="btn ghost" href="#/course">العودة للدروس</a>`}</div>${brk}</div>`);
   }
 
   /* ================= 7) مراجعة الأخطاء ================= */
@@ -232,12 +290,92 @@
         const cls = k === x.answer ? 'ok' : (k === q.ans[i] ? 'no' : '');
         return `<div class="opt ${cls}"><span class="let">${LET[k]}</span><span class="grow">${rich(o)}</span>${cls === 'ok' ? '<span class="tag">الإجابة الصحيحة</span>' : (cls === 'no' ? '<span class="tag">إجابتك</span>' : '')}</div>`;
       }).join('')}</div>
-      <div class="sol"><h4>طريقة الحل</h4><ol>${x.solution.map(s => `<li>${rich(s)}</li>`).join('')}</ol></div></div>`).join('');
+      <div class="sol"><h4>طريقة الحل</h4><ol>${x.solution.map(s => `<li>${rich(s)}</li>`).join('')}</ol></div>${ok ? '' : `<a class="link" href="#/fix/learn/${x.tplId}">عالج هذه المهارة ←</a>`}</div>`).join('');
     render(`<a class="back" href="#/result">→ النتيجة</a><h1 class="hero" style="font-size:26px;margin-top:4px">مراجعة الأخطاء</h1>
       <div class="tabs"><button class="${all ? '' : 'on'}" id="tw">الأخطاء فقط</button><button class="${all ? 'on' : ''}" id="ta">كل الأسئلة</button></div>
       ${cards || '<div class="empty">لا توجد أخطاء. أحسنت!</div>'}
-      <a class="btn block" href="#/course">العودة للدروس</a>`);
+      <a class="btn block" href="${q.kind === 'fix' ? '#/fix' : '#/course'}">${q.kind === 'fix' ? 'العودة لمعالجة الأخطاء' : 'العودة للدروس'}</a>`);
     document.getElementById('tw').onclick = () => viewReview(false); document.getElementById('ta').onclick = () => viewReview(true);
+  }
+
+  /* ================= 7ب) معالجة الأخطاء =================
+     المسار: لوحة المهارات الضعيفة (#/fix) ← تعلّم الأسس والأمثلة (#/fix/learn/مهارة)
+             ← تدريب موجّه بتصحيح فوري (#/fix/practice/مهارة) ← اختبار إتقان (#/quiz/fix/مهارة)
+     لا تُعتبر المهارة محلولة إلا إذا أجبت كل أسئلة اختبار الإتقان صح؛ وإلا تبقى في اللوحة.
+     التحليل نفسه (ما هي المهارات الضعيفة ولماذا) في progress.js ← P.skillStats */
+  const skillOk = key => /^\d+-\d+:[\w-]+$/.test(key || '') && P.ready(key.split(':')[0]) && E.templatesOf(key.split(':')[0]).some(t => t.fullId === key);
+
+  function fixCard(w) {
+    const info = P.skillInfo(w.key), last = Math.min(5, w.total);
+    return `<div class="card fixcard"><div class="row" style="align-items:flex-start">
+      <span class="lnum">${w.lessonId}</span>
+      <div class="grow"><div class="title" style="font-size:18px">${esc(info.name)}</div>
+        <div class="sub">أخطأت ${timesWord(w.wrongAll)} من ${w.total} • ${w.repeated ? '<b style="color:var(--red)">خطأ يتكرر</b>' : 'خطأ حديث'}</div>
+        <div class="cause"><b>احتمال أنك تعاني من:</b> ${esc(info.cause)}</div></div></div>
+      <a class="btn block" style="margin-top:12px" href="#/fix/learn/${w.key}">عالج هذه المهارة ←</a></div>`;
+  }
+
+  function viewFix() {
+    const weak = P.weakSkills(S.att), stats = P.skillStats(S.att).filter(x => P.ready(x.lessonId));
+    const fixed = stats.filter(x => !x.weak && x.wrongAll > 0), rep = weak.filter(w => w.repeated), other = weak.filter(w => !w.repeated);
+    let body;
+    if (!S.att.length) body = `<div class="empty">لم تُجرِ أي اختبار بعد، لذلك لا توجد أخطاء لنعالجها.<br>ابدأ بأي درس وسنتتبع أخطاءك تلقائيًا.<br><br><a class="btn" href="#/course">ابدأ الدروس</a></div>`;
+    else if (!weak.length) body = `<div class="card result"><h2 style="color:var(--green)">لا توجد مهارات ضعيفة حاليًا</h2><div class="sub">استمر في حل الاختبارات؛ إذا تكرر أي خطأ سيظهر هنا مع طريقة علاجه.</div><div class="actions"><a class="btn" href="#/course">العودة للدروس</a></div></div>`;
+    else body = `${rep.length ? `<div class="eyebrow" style="margin-top:6px">أخطاء تتكرر (الأولوية)</div>${rep.map(fixCard).join('')}` : ''}${other.length ? `<div class="eyebrow" style="margin-top:6px">أخطاء أخرى</div>${other.map(fixCard).join('')}` : ''}`;
+    render(`<a class="back" href="#/">→ الرئيسية</a><h1 class="hero" style="font-size:28px;margin-top:4px">معالجة الأخطاء</h1>
+      <div class="sub" style="text-align:center;margin:-10px 0 18px">نراقب كل أخطائك، ونعرف أي مهارة تتعثر فيها، ثم نعلّمك ونختبرك حتى تتقنها.</div>
+      ${S.att.length ? `<div class="statline"><div class="stat"><b>${weak.length}</b><span>تحتاج علاجًا</span></div><div class="stat"><b>${rep.length}</b><span>أخطاء تتكرر</span></div><div class="stat"><b>${fixed.length}</b><span>مهارات تعافيت منها</span></div></div>` : ''}
+      ${body}`);
+  }
+
+  function stepper(n) {
+    const names = ['الأسس', 'أمثلة', 'تدريب', 'اختبار الإتقان'];
+    return `<div class="stepper">${names.map((t, i) => `<span class="${i + 1 === n ? 'cur' : (i + 1 < n ? 'done' : '')}"><i>${i + 1}</i>${t}</span>`).join('')}</div>`;
+  }
+
+  function viewFixLearn(key) {
+    if (!skillOk(key)) { render(`<div class="empty">هذه المهارة غير موجودة.<br><br><a class="btn ghost" href="#/fix">رجوع</a></div>`); return; }
+    const [lid, tid] = key.split(':'), info = P.skillInfo(key), c = contentOf(lid), st = P.skillStats(S.att).find(x => x.key === key);
+    const stat = st ? `أخطأت في هذه المهارة ${timesWord(st.wrongAll)} من ${st.total} إجابة.` : 'لم تجب عن هذه المهارة بعد.';
+    let exs = '';
+    if (c) {
+      const list = c.examples.slice().sort((a, b) => (a.lv - b.lv)), rel = e => (e.skills || []).includes(tid);
+      exs = list.map((ex, i) => exampleHtml(ex, i + 1, rel(ex) ? 'مرتبط بخطئك' : '')).join('');
+    }
+    render(`<a class="back" href="#/fix">→ معالجة الأخطاء</a>${stepper(1)}
+      <h1 class="hero left" style="font-size:24px;margin:6px 0 4px">${esc(info.name)}</h1>
+      <div class="sub" style="margin-bottom:14px">الدرس ${lid}: ${esc(lessonTitle(lid))} • ${stat}</div>
+      <div class="card diag"><div class="eyebrow">احتمال وش تعاني منه</div><p style="margin:0">${esc(info.cause)}</p></div>
+      <div class="card tipcard"><div class="eyebrow">القاعدة الذهبية</div><p style="margin:0;font-weight:700">${esc(info.tip)}</p></div>
+      ${c ? `<div class="card"><div class="eyebrow">الأسس التي تحتاجها</div><ul class="plain">${c.fundamentals.map(t => `<li>${md(t)}</li>`).join('')}</ul>
+        <a class="link" href="#/lesson/${lid}">اقرأ شرح الدرس كاملًا ←</a></div>
+      <h2 class="sect">أمثلة متدرجة الصعوبة</h2>${exs}` : ''}
+      <a class="btn block" href="#/fix/practice/${key}">ابدأ التدريب الموجّه ←</a>`);
+  }
+
+  function viewFixPractice(key) {
+    if (!skillOk(key)) { render(`<div class="empty">هذه المهارة غير موجودة.<br><br><a class="btn ghost" href="#/fix">رجوع</a></div>`); return; }
+    if (!S.prac || S.prac.key !== key) S.prac = { key, idx: 0, pick: [], qs: E.makeSkillQuiz(key, C.FIX_PRACTICE_QUESTIONS, P.history(S.att, [key.split(':')[0]])) };
+    paintPractice();
+  }
+  function paintPractice(keep) {
+    const pr = S.prac, i = pr.idx, x = pr.qs[i], n = pr.qs.length, picked = pr.pick[i], answered = picked !== undefined, last = i === n - 1;
+    const info = P.skillInfo(pr.key), good = answered && picked === x.answer;
+    const opts = x.options.map((o, k) => {
+      const cls = answered ? (k === x.answer ? 'ok' : (k === picked ? 'no' : '')) : '';
+      return `<button class="opt ${cls}" data-k="${k}" ${answered ? 'disabled' : ''}><span class="let">${LET[k]}</span><span class="grow">${rich(o)}</span>${cls === 'ok' ? '<span class="tag">الإجابة الصحيحة</span>' : (cls === 'no' ? '<span class="tag">إجابتك</span>' : '')}</button>`;
+    }).join('');
+    render(`<a class="back" href="#/fix/learn/${pr.key}">→ الشرح</a>${stepper(3)}
+      <div class="qcount">تدريب ${i + 1} من ${n} • ${esc(info.name)}</div>
+      <div class="segs">${pr.qs.map((_, k) => `<i class="${k === i ? 'cur' : (pr.pick[k] !== undefined ? 'done' : '')}"></i>`).join('')}</div>
+      <div class="stem">${rich(x.stem)}</div>${x.figure ? `<div class="fig">${x.figure}</div>` : ''}
+      <div class="opts ${x.optFig ? 'figs' : ''}">${opts}</div>
+      ${answered ? `<div class="feedback ${good ? 'good' : 'bad'}"><b>${good ? 'أحسنت! إجابة صحيحة' : 'ليست صحيحة، تعلّم الطريقة:'}</b>
+        <ol>${x.solution.map(t => `<li>${rich(t)}</li>`).join('')}</ol></div>
+        <div class="qfoot"><button class="btn" id="pnext">${last ? 'ابدأ اختبار الإتقان ←' : 'التالي'}</button></div>` : `<div class="sub" style="margin-top:14px">اختر إجابة لترى التصحيح والشرح فورًا.</div>`}`, keep);
+    app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => { pr.pick[i] = +b.dataset.k; paintPractice(true); });
+    const nb = document.getElementById('pnext');
+    if (nb) nb.onclick = () => { if (last) { S.prac = null; go(`#/quiz/fix/${pr.key}?new=1`); } else { pr.idx++; paintPractice(); } };
   }
 
   /* ================= 8) تسجيل الدخول ================= */
@@ -252,7 +390,7 @@
       document.getElementById('an').onclick = () => { closeModal(); res(false); };
     });
   }
-  async function reloadData() { S.att = await DB.loadAttempts(); S.last = null; S.quiz = null; paintAuthBtn(); route(); }
+  async function reloadData() { S.att = await DB.loadAttempts(); S.last = null; S.quiz = null; S.prac = null; paintAuthBtn(); route(); }
 
   function openAuth() {
     const cloud = DB.mode === 'cloud'; let tab = 'in';
@@ -300,12 +438,17 @@
     if (fresh) { if (window.__MEM_ROUTE) mem = '#' + path; else history.replaceState(null, '', '#' + path); if (seg[0] === 'quiz') DB.store.del(sessKey()); }
     if (!seg.length) return viewHome();
     if (seg[0] === 'course') return viewCourse();
+    if (seg[0] === 'lesson') return viewLesson(seg[1]);
+    if (seg[0] === 'fix') return seg[1] === 'learn' ? viewFixLearn(seg[2]) : seg[1] === 'practice' ? viewFixPractice(seg[2]) : viewFix();
     if (seg[0] === 'quiz') return viewQuiz(seg[1], seg[2] || 'final', fresh);
     if (seg[0] === 'result') return viewResult();
     if (seg[0] === 'review') return viewReview(false);
     viewHome();
   }
   window.addEventListener('hashchange', route);
+
+  const gh = document.getElementById('ghLink');
+  if (gh && C.GITHUB_USER) { gh.href = 'https://github.com/' + encodeURIComponent(C.GITHUB_USER); gh.querySelector('b').textContent = C.GITHUB_USER; }
 
   (async function boot() {
     await DB.init(); S.att = await DB.loadAttempts(); paintAuthBtn(); route();

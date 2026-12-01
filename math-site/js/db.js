@@ -15,6 +15,7 @@
   };
   let sb = null, user = null;
   const ATT = 'math.attempts.v1.';
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   function setUser(u) {
     user = u ? { id: u.id, email: u.email, name: (u.user_metadata && u.user_metadata.name) || (u.email || '').split('@')[0] } : null;
@@ -70,13 +71,31 @@
     /* نقل نتائج الزائر (قبل تسجيل الدخول) إلى حسابه */
     async migrateGuest() {
       const g = store.get(ATT + 'guest') || [];
-      for (const a of g) await DB._insert(a);
-      if (g.length) store.del(ATT + 'guest');
+      const mine = [];
+      for (const a of g) { if (!(await DB._insert(a))) a.pending = true; mine.push(a); }
+      if (g.length) {
+        store.del(ATT + 'guest');
+        const key = ATT + DB.uid(), cur = store.get(key) || [];     // نحفظ نسخة محلية عند الحساب أيضًا
+        store.set(key, cur.concat(mine));
+      }
     },
+    // يرجع true إذا حُفظت النتيجة في القاعدة. نرسل معرّف المحاولة نفسه حتى لا تتكرر عند إعادة المحاولة
     async _insert(a) {
+      if (DB.mode !== 'cloud' || !user || user.local) return false;
+      try {
+        const row = { kind: a.kind, ref: a.ref, score: a.score, total: a.total, duration_sec: a.durationSec, items: a.items, created_at: a.createdAt };
+        if (UUID_RE.test(a.id || '')) row.id = a.id;
+        const { error } = await sb.from('attempts').insert(row);
+        if (error && error.code !== '23505') throw error;     // 23505 = محفوظة مسبقًا
+        return true;
+      } catch (e) { console.warn('تعذر حفظ النتيجة في القاعدة', e); return false; }
+    },
+    // محاولات لم تصل للقاعدة (انقطع الإنترنت مثلًا) نعيد إرسالها لاحقًا بدل أن تضيع
+    async syncPending() {
       if (DB.mode !== 'cloud' || !user || user.local) return;
-      try { await sb.from('attempts').insert({ kind: a.kind, ref: a.ref, score: a.score, total: a.total, duration_sec: a.durationSec, items: a.items, created_at: a.createdAt }); }
-      catch (e) { console.warn('تعذر حفظ النتيجة في القاعدة', e); }
+      const key = ATT + DB.uid(), list = store.get(key) || []; let changed = false;
+      for (const a of list) if (a.pending && await DB._insert(a)) { delete a.pending; changed = true; }
+      if (changed) store.set(key, list);
     },
 
     /* ---- النتائج ---- */
@@ -84,18 +103,25 @@
       const key = ATT + DB.uid();
       if (DB.mode === 'cloud' && user && !user.local) {
         try {
+          await DB.syncPending();
           const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: true }).limit(2000);
           if (error) throw error;
           const list = data.map(r => ({ id: r.id, kind: r.kind, ref: r.ref, score: r.score, total: r.total, durationSec: r.duration_sec, items: r.items || [], createdAt: r.created_at }));
-          store.set(key, list); return list;
+          const have = new Set(list.map(a => a.id));
+          const pend = (store.get(key) || []).filter(a => a.pending && !have.has(a.id));   // لا نفقد ما لم يُرسل بعد
+          const all = list.concat(pend); store.set(key, all); return all;
         } catch (e) { console.warn('استعمال النسخة المحلية', e); }
       }
       return store.get(key) || [];
     },
     async saveAttempt(a) {
       a.id = uuid(); a.createdAt = new Date().toISOString();
-      const key = ATT + DB.uid(); const list = store.get(key) || []; list.push(a); store.set(key, list);
-      await DB._insert(a); return a;
+      const key = ATT + DB.uid(); const list = store.get(key) || [];
+      const cloud = DB.mode === 'cloud' && user && !user.local;
+      if (cloud) a.pending = true;                       // تُزال العلامة بعد نجاح الحفظ في القاعدة
+      list.push(a); store.set(key, list);
+      if (cloud && await DB._insert(a)) { delete a.pending; store.set(key, list); }
+      return a;
     },
   };
   window.DB = DB;
