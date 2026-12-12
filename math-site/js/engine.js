@@ -199,6 +199,20 @@
   const REG = {};   // lessonId → [قوالب أسئلة]
 
   // تسجيل قوالب درس: كل قالب {id, make(U)} ويرجع make كائنًا خامًا (انظر الشرح بملفات الدروس)
+  // العدد والمعدود: [المفرد، المثنى، الجمع (3–10)، التمييز (11 فأكثر)]
+  const NOUNS = [['وحدة', 'وحدتين', 'وحدات', 'وحدة'], ['ساعة', 'ساعتين', 'ساعات', 'ساعة'], ['ريال', 'ريالين', 'ريالات', 'ريالًا'], ['طالب', 'طالبين', 'طلاب', 'طالبًا'],
+    ['نقطة', 'نقطتين', 'نقاط', 'نقطة'], ['مستقيم', 'مستقيمين', 'مستقيمات', 'مستقيمًا'], ['عبارة', 'عبارتين', 'عبارات', 'عبارة'], ['قلم', 'قلمين', 'أقلام', 'قلمًا']];
+  const fixAr = s => typeof s !== 'string' ? s : NOUNS.reduce((t, [one, two, few, many]) => t.replace(
+    new RegExp(`(?<![\\d.{}/^_\\\\])(\\$?)(\\d+)(\\$?) (${few}|${many})(?![\\u0621-\\u064A\\u064B-\\u0652])( مختلفة)?`, 'g'),
+    (m, a, d, b, w, adj) => {
+      const n = +d;
+      if (a !== b) return m;                    // العدد جزء من معادلة
+      if (n === 1 && w === 'وحدات') return 'وحدة واحدة';
+      if (n === 2) return two + (adj ? ' مختلفتين' : '');
+      if (n === 1) return m;
+      return `${a}${d}${b} ${n <= 10 ? few : many}${adj || ''}`;
+    }), s);
+
   function register(lessonId, templates) {
     REG[lessonId] = templates.map(t => Object.assign({}, t, { lessonId, fullId: lessonId + ':' + t.id }));
   }
@@ -207,6 +221,9 @@
 
   // يحوّل الكائن الخام الذي يرجعه القالب إلى سؤال نهائي ويتحقق من سلامته
   function normalize(raw, tpl) {
+    raw = Object.assign({}, raw, { stem: fixAr(raw.stem), solution: raw.solution && raw.solution.map(fixAr) });
+    ['options', 'wrong'].forEach(k => { if (raw[k]) raw[k] = raw[k].map(fixAr); });
+    if (raw.correct !== undefined) raw.correct = fixAr(raw.correct);
     let options, answer;
     if (raw.options) {                       // خيارات مرتبة يدويًا (مثل مجموعات الأعداد)
       options = raw.options.map(String);

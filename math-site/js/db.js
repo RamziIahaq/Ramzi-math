@@ -20,6 +20,12 @@
   function setUser(u) {
     user = u ? { id: u.id, email: u.email, name: (u.user_metadata && u.user_metadata.name) || (u.email || '').split('@')[0], school: u.user_metadata && u.user_metadata.school } : null;
   }
+  /* لا ننتظر Supabase أكثر من مدة محددة: لو علّق الاتصال أو قفل المتصفح الجلسة (يصير في بعض متصفحات
+     واتساب/سناب وشبكات المدارس) كانت الصفحة تبقى بيضاء للأبد. الحين نكمل بعد المهلة بالنسخة المحلية. */
+  const withTimeout = (p, ms) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('تعذّر الاتصال بالإنترنت، حاول مرة ثانية')), ms);
+    Promise.resolve(p).then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+  });
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2));
 
   /* تحويل رسائل أخطاء Supabase إلى عربي */
@@ -42,7 +48,7 @@
         try {
           sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
           DB.mode = 'cloud';
-          const { data } = await sb.auth.getSession();
+          const { data } = await withTimeout(sb.auth.getSession(), 3500);
           setUser(data.session && data.session.user);
         } catch (e) { console.warn('Supabase غير متاح', e); sb = null; DB.mode = 'local'; }
       }
@@ -76,10 +82,10 @@
       if (DB.mode !== 'cloud') {            // وضع التجربة: حساب على هذا الجهاز فقط
         const acc = store.get('math.accounts') || {};
         if (acc[key]) throw new Error('هذا الحساب مسجّل مسبقًا، جرّب تسجيل الدخول');
-        acc[key] = { name: p.name, school: p.school, h: await DB._hash(key + p.password) }; store.set('math.accounts', acc);
+        acc[key] = { name: p.name, school: p.school, grade: p.grade, h: await DB._hash(key + p.password) }; store.set('math.accounts', acc);
         return DB._localEnter(key);
       }
-      const { data, error } = await sb.auth.signUp({ email, password: p.password, options: { data: { name: p.name, school: p.school, contact: key } } });
+      const { data, error } = await withTimeout(sb.auth.signUp({ email, password: p.password, options: { data: { name: p.name, school: p.school, grade: p.grade, contact: key } } }), 15000);
       if (error) throw new Error(arErr(error));
       if (!data.session) return { needConfirm: true };
       setUser(data.user); await DB.migrateGuest(); return {};
@@ -91,11 +97,11 @@
         if (!a || a.h !== await DB._hash(key + password)) throw new Error('الرقم أو البريد أو كلمة المرور غير صحيحة');
         return DB._localEnter(key);
       }
-      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      const { data, error } = await withTimeout(sb.auth.signInWithPassword({ email, password }), 15000);
       if (error) throw new Error(arErr(error));
       setUser(data.user); await DB.migrateGuest();
     },
-    async signOut() { if (sb) await sb.auth.signOut(); store.del('math.localUser'); user = null; },
+    async signOut() { if (sb) { try { await withTimeout(sb.auth.signOut(), 5000); } catch (e) { console.warn('signOut', e); } } store.del('math.localUser'); user = null; },
 
     /* نقل نتائج الزائر (قبل تسجيل الدخول) إلى حسابه */
     async migrateGuest() {
@@ -114,7 +120,7 @@
       try {
         const row = { kind: a.kind, ref: a.ref, score: a.score, total: a.total, duration_sec: a.durationSec, items: a.items, created_at: a.createdAt };
         if (UUID_RE.test(a.id || '')) row.id = a.id;
-        const { error } = await sb.from('attempts').insert(row);
+        const { error } = await withTimeout(sb.from('attempts').insert(row), 8000);
         if (error && error.code !== '23505') throw error;     // 23505 = محفوظة مسبقًا
         return true;
       } catch (e) { console.warn('تعذر حفظ النتيجة في القاعدة', e); return false; }
@@ -123,7 +129,7 @@
     async syncPending() {
       if (DB.mode !== 'cloud' || !user || user.local) return;
       const key = ATT + DB.uid(), list = store.get(key) || []; let changed = false;
-      for (const a of list) if (a.pending && await DB._insert(a)) { delete a.pending; changed = true; }
+      for (const a of list) { if (!a.pending) continue; if (await DB._insert(a)) { delete a.pending; changed = true; } else break; }
       if (changed) store.set(key, list);
     },
 
@@ -132,13 +138,15 @@
       const key = ATT + DB.uid();
       if (DB.mode === 'cloud' && user && !user.local) {
         try {
-          await DB.syncPending();
-          const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: true }).limit(2000);
-          if (error) throw error;
-          const list = data.map(r => ({ id: r.id, kind: r.kind, ref: r.ref, score: r.score, total: r.total, durationSec: r.duration_sec, items: r.items || [], createdAt: r.created_at }));
-          const have = new Set(list.map(a => a.id));
-          const pend = (store.get(key) || []).filter(a => a.pending && !have.has(a.id));   // لا نفقد ما لم يُرسل بعد
-          const all = list.concat(pend); store.set(key, all); return all;
+          return await withTimeout((async () => {
+            await DB.syncPending();
+            const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: true }).limit(2000);
+            if (error) throw error;
+            const list = data.map(r => ({ id: r.id, kind: r.kind, ref: r.ref, score: r.score, total: r.total, durationSec: r.duration_sec, items: r.items || [], createdAt: r.created_at }));
+            const have = new Set(list.map(a => a.id));
+            const pend = (store.get(key) || []).filter(a => a.pending && !have.has(a.id));   // لا نفقد ما لم يُرسل بعد
+            const all = list.concat(pend); store.set(key, all); return all;
+          })(), 7000);
         } catch (e) { console.warn('استعمال النسخة المحلية', e); }
       }
       return store.get(key) || [];

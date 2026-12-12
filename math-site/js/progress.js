@@ -12,7 +12,8 @@
   P.chapters = () => window.CURRICULUM;
   P.ready = id => E.has(id);                                           // هل للدرس مولّد أسئلة؟
   P.readyLessons = ch => ch.lessons.filter(l => P.ready(l.id));
-  P.readyChapters = () => P.chapters().filter(ch => P.readyLessons(ch).length);
+  P.grade = ch => ch.grade || 2;
+  P.readyChapters = g => P.chapters().filter(ch => (!g || P.grade(ch) === g) && P.readyLessons(ch).length);
   P.findLesson = id => { for (const ch of P.chapters()) for (const l of ch.lessons) if (l.id === id) return { ch, l }; return null; };
 
   const of = (att, kind, ref) => att.filter(a => a.kind === kind && String(a.ref) === String(ref));
@@ -28,11 +29,11 @@
   };
   P.lessonDone = (att, id) => of(att, 'lesson', id).some(a => a.score >= C.LESSON_DONE_MIN_SCORE);
   P.chapterAttempts = (att, n) => of(att, 'chapter', n);
-  P.finalAttempts = att => of(att, 'final', 'final');
+  P.finalAttempts = (att, ref) => of(att, 'final', ref || 'final');
 
   /* الأقفال */
   P.chapterUnlocked = (att, ch) => C.UNLOCK_EVERYTHING || (P.readyLessons(ch).length > 0 && P.readyLessons(ch).every(l => P.lessonDone(att, l.id)));
-  P.finalUnlocked = att => C.UNLOCK_EVERYTHING || (P.readyChapters().length > 0 && P.readyChapters().every(ch => P.chapterAttempts(att, ch.id).length > 0));
+  P.finalUnlocked = (att, g) => C.UNLOCK_EVERYTHING || (P.readyChapters(g).length > 0 && P.readyChapters(g).every(ch => P.chapterAttempts(att, ch.id).length > 0));
 
   /* ================= تحليل المهارات (قلب «معالجة الأخطاء») =================
      كل قالب أسئلة = مهارة. نجمع نتائج كل إجابة للطالب عبر كل المحاولات بالترتيب الزمني،

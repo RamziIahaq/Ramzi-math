@@ -27,7 +27,7 @@ window.APP_CONFIG = {
      false = اختبار الفصل يفتح بعد إنهاء كل دروس الفصل،
              والنهائي يفتح بعد إنهاء اختبارات الفصول الأربعة.
      ⚠️ غيّرها إلى false قبل ما تفتح الموقع للطلاب. */
-  UNLOCK_EVERYTHING: true,
+  UNLOCK_EVERYTHING: false,
 
   /* أقل درجة (من 5) تُحسب بها الدرس "مكتمل" لفتح اختبار الفصل.
      0 = يكفي أن يكمل الطالب محاولة واحدة في الدرس. */
@@ -38,6 +38,9 @@ window.APP_CONFIG = {
      FIX_PRACTICE_QUESTIONS : أسئلة التدريب الموجّه (مع تصحيح فوري) قبل الاختبار. */
   FIX_TEST_QUESTIONS: 5,
   FIX_PRACTICE_QUESTIONS: 3,
+
+  /* دقائق تصفح الزائر قبل إلزامه بتسجيل الدخول (0 = بدون إلزام) */
+  GUEST_LIMIT_MINUTES: 3,
 
   /* ---- رابط حسابك في GitHub (يظهر في آخر الموقع) ---- */
   GITHUB_USER: "RamziIahaq",

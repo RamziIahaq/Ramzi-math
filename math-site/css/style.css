@@ -200,3 +200,8 @@ table.vtable th { background:#1a2744; } table.vtable th,table.vtable td { border
 .school:has(input:checked) { border-color:var(--green); background:var(--green-l); } .school input { accent-color:var(--green); width:18px; height:18px; margin:0; }
 /* وضع «بسّطها أكثر» */
 .prose.sm p { padding:6px 10px; margin-inline:-10px; border-radius:10px; transition:background .4s; } .prose.sm p.new { background:var(--green-l); }
+
+.modal .box { max-height:90vh; max-height:90dvh; overflow-y:auto; }
+/* منع تجاوز المعادلات الطويلة لعرض الشاشة */
+.stem, .opt > span:not(.let):not(.tag) { max-width: 100%; overflow-x: auto; overflow-y: hidden; min-width: 0; }
+.opt { min-width: 0; }

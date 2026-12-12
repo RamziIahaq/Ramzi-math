@@ -29,6 +29,8 @@ fs.readdirSync(path.join(root, 'lessons')).filter(f => f.endsWith('.js')).sort()
 const E = window.MathEngine, P = window.Progress;
 
 /* ---- 1) تغطية المحتوى ---- */
+ok(!P.chapterUnlocked([], P.chapters()[0]), 'اختبار الفصل مقفل قبل إكمال الدروس');
+ok(!P.finalUnlocked([]), 'الاختبار النهائي مقفل قبل إنهاء اختبارات الفصول');
 for (const id of Object.keys(E.REG).sort()) {
   const c = window.LESSON_CONTENT[id];
   ok(c && c.summary.length && c.sections.length && c.examples.length >= 3 && c.fundamentals.length, `الدرس ${id}: ملخص + شرح + أمثلة + أسس`);
@@ -61,7 +63,7 @@ ok(st.find(s => s.tplId === 'classify').weak, 'إجابتان صحيحتان ف�
   const app = () => el('app').innerHTML;
 
   go('#/');
-  ok(app().includes('#/lesson/1-1') && app().includes('معالجة الأخطاء') && app().includes('#/course'), 'الرئيسية: بطاقة الدرس + المقرر + معالجة الأخطاء (3 خيارات)');
+  ok(app().includes('#/course/1') && app().includes('#/course/2') && app().includes('معالجة الأخطاء'), 'الرئيسية: أولى + ثاني + معالجة الأخطاء');
   ok(!app().includes('#/quiz/lesson/1-1'), 'زر «ابدأ» في الرئيسية لا يدخل الاختبار مباشرة');
 
   go('#/course');

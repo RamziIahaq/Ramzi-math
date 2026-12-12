@@ -57,13 +57,13 @@
     if (kind === 'lesson') {
       const f = P.findLesson(ref); if (!f || !P.ready(ref)) return null;
       const qs = E.makeLessonQuiz(ref, C.QUESTIONS_PER_LESSON, P.history(att, [ref]));
-      return { title: `الدرس ${ref}: ${f.l.title}`, qs };
+      return { title: `الدرس ${num(ref)}: ${f.l.title}`, qs };
     }
     if (kind === 'chapter') {
       const ch = P.chapters().find(c => String(c.id) === String(ref)); if (!ch) return null;
       const ids = P.readyLessons(ch).map(l => l.id); if (!ids.length) return null;
       const plan = ids.map(id => ({ lessonId: id, count: C.CHAPTER_QUESTIONS_PER_LESSON }));
-      return { title: `اختبار الفصل ${ch.id}: ${ch.title}`, qs: E.makeMixedQuiz(plan, P.history(att, ids)) };
+      return { title: `اختبار الفصل ${ch.n || ch.id}: ${ch.title}`, qs: E.makeMixedQuiz(plan, P.history(att, ids)) };
     }
     if (kind === 'fix') {            // اختبار إتقان لمهارة واحدة (من معالجة الأخطاء)
       const lid = String(ref).split(':')[0]; if (!P.ready(lid)) return null;
@@ -72,7 +72,7 @@
     }
     if (kind !== 'final') return null;   // رابط غير معروف
     // الاختبار النهائي: نوزّع الأسئلة على الفصول الجاهزة ثم على دروس كل فصل
-    const chs = P.readyChapters(); if (!chs.length) return null;
+    const chs = P.readyChapters(ref === 'a' ? 1 : ref === 'b' ? 3 : 2); if (!chs.length) return null;
     const allIds = []; let plan = [];
     E.spread(chs.map(c => c.id), C.FINAL_EXAM_QUESTIONS).forEach(share => {
       const ch = chs.find(c => c.id === share.lessonId), ids = P.readyLessons(ch).map(l => l.id);
@@ -107,8 +107,9 @@
   }
 
   /* ================= 3) الرئيسية ================= */
+  const num = id => String(id).replace(/^[ab]/, '');
   function viewHome() {
-    const nx = P.nextLesson(S.att), done = P.readyChapters().flatMap(c => P.readyLessons(c)).filter(l => P.lessonDone(S.att, l.id)).length;
+    const done = P.readyChapters().flatMap(c => P.readyLessons(c)).filter(l => P.lessonDone(S.att, l.id)).length;
     const total = P.readyChapters().flatMap(c => P.readyLessons(c)).length;
     const lessonAtt = S.att.filter(a => a.kind === 'lesson');
     const avg = lessonAtt.length ? Math.round(lessonAtt.reduce((s, a) => s + a.score / a.total, 0) / lessonAtt.length * 100) : null;
@@ -117,13 +118,15 @@
     render(`
       <h1 class="hero">${u ? `أهلًا ${esc(u.name)}، ` : ''}وقت التدريب. يلا نبدأ!</h1>
       ${S.att.length ? `<div class="statline"><div class="stat"><b>${done}/${total}</b><span>دروس منجزة</span></div><div class="stat"><b>${S.att.length}</b><span>محاولات</span></div><div class="stat"><b>${avg === null ? '—' : avg + '%'}</b><span>متوسط الدروس</span></div></div>` : ''}
-      ${nx ? `<div class="card"><div class="eyebrow">${nx.why === 'new' ? 'أكمل من حيث توقفت' : 'للتقوية'}</div>
-        <div class="row"><div class="grow"><div class="title">الدرس ${nx.l.id}</div><div class="sub">${esc(nx.l.title)}</div></div>
-        <a class="btn" href="#/lesson/${nx.l.id}">${nx.why === 'new' ? 'ابدأ' : 'راجع'} ←</a></div></div>` : ''}
-      <div class="card"><div class="eyebrow">الرياضيات</div>
-        <div class="row"><div class="tile">M<small>math</small></div>
-          <div class="grow"><div class="title">رياضيات ثاني ثانوي</div><div class="sub">دروس واختبارات الفصول الأربعة</div></div>
-          <a class="btn" href="#/course">ابدأ ←</a></div></div>
+      <div class="card"><div class="eyebrow">الرياضيات</div><div class="row"><div class="tile">1<small>math</small></div>
+        <div class="grow"><div class="title">رياضيات أولى ثانوي</div><div class="sub">دروس واختبارات الفصول الأربعة</div></div>
+        <a class="btn" href="#/course/1">ابدأ ←</a></div></div>
+      <div class="card"><div class="eyebrow">الرياضيات</div><div class="row"><div class="tile">2<small>math</small></div>
+        <div class="grow"><div class="title">رياضيات ثاني ثانوي</div><div class="sub">دروس واختبارات الفصول الأربعة</div></div>
+        <a class="btn" href="#/course/2">ابدأ ←</a></div></div>
+      <div class="card"><div class="eyebrow">الرياضيات</div><div class="row"><div class="tile">3<small>math</small></div>
+        <div class="grow"><div class="title">رياضيات ثالث ثانوي</div><div class="sub">دروس واختبارات الفصول الأربعة</div></div>
+        <a class="btn" href="#/course/3">ابدأ ←</a></div></div>
       <div class="card"><div class="eyebrow">معالجة الأخطاء</div>
         <div class="row"><div class="tile alt">!<small>fix</small></div>
           <div class="grow"><div class="title">معالجة الأخطاء</div><div class="sub">${fixSub}</div></div>
@@ -131,28 +134,30 @@
   }
 
   /* ================= 4) المقرر ================= */
-  function viewCourse() {
+  function viewCourse(g) {
+    g = S.grade = +g || S.grade || 2;
+    const gname = ['أولى', 'ثاني', 'ثالث'][g - 1], fref = ['a', 'final', 'b'][g - 1];
     const lockHtml = (txt) => `<span class="sub">🔒 ${txt}</span>`;
-    const chaps = P.chapters().map(ch => {
+    const chaps = P.chapters().filter(c => P.grade(c) === g).map(ch => {
       const rd = P.readyLessons(ch), done = rd.filter(l => P.lessonDone(S.att, l.id)).length;
       const unl = P.chapterUnlocked(S.att, ch), ca = P.chapterAttempts(S.att, ch.id), cbest = ca.length ? Math.max(...ca.map(a => Math.round(a.score / a.total * 100))) : null;
       const rows = ch.lessons.map(l => {
         const ok = P.ready(l.id), m = P.mastery(S.att, l.id);
-        return `<div class="lrow"><span class="lnum">${l.id}</span>
+        return `<div class="lrow"><span class="lnum">${num(l.id)}</span>
           <div class="ltitle">${esc(l.title)}${m.best !== null ? `<span class="lbest">أفضل نتيجة: ${m.best}/${C.QUESTIONS_PER_LESSON} • ${m.tries} محاولة</span>` : ''}</div>
           ${ok ? `<span class="chip ${m.cls}">${m.label}</span><a class="btn sm" href="#/lesson/${l.id}">${m.tries ? 'ادخل' : 'ابدأ'}</a>` : `<span class="chip m-soon">قريبًا</span>`}</div>`;
       }).join('');
-      const exam = rd.length ? `<div class="lrow exam"><span class="lnum">اختبار</span><div class="ltitle">اختبار الفصل ${ch.id}${cbest !== null ? `<span class="lbest">أفضل نتيجة: ${cbest}%</span>` : ''}</div>
+      const exam = rd.length ? `<div class="lrow exam"><span class="lnum">اختبار</span><div class="ltitle">اختبار الفصل ${ch.n || ch.id}${cbest !== null ? `<span class="lbest">أفضل نتيجة: ${cbest}%</span>` : ''}</div>
         ${unl ? `<a class="btn sm" href="#/quiz/chapter/${ch.id}">${ca.length ? 'أعد' : 'ابدأ'}</a>` : lockHtml('أكمل الدروس لفتحه')}</div>` : '';
-      return `<details class="chap" ${ch.id === 1 || rd.length ? 'open' : ''}><summary><span class="chnum">${ch.id}</span><div class="grow"><div class="title" style="font-size:18px">${esc(ch.title)}</div>
+      return `<details class="chap" ${(ch.n || ch.id) === 1 || rd.length ? 'open' : ''}><summary><span class="chnum">${ch.n || ch.id}</span><div class="grow"><div class="title" style="font-size:18px">${esc(ch.title)}</div>
         <div class="sub">${rd.length ? `${done} من ${rd.length} دروس جاهزة منجزة` : 'قريبًا'}</div></div><span class="caret">‹</span></summary>${rows}${exam}</details>`;
     }).join('');
-    const fu = P.finalUnlocked(S.att), fa = P.finalAttempts(S.att), fbest = fa.length ? Math.max(...fa.map(a => Math.round(a.score / a.total * 100))) : null;
-    const chs = P.readyChapters().map(c => c.id).join('، ');
-    render(`<a class="back" href="#/">→ الرئيسية</a><h1 class="hero" style="font-size:28px;margin-top:4px">رياضيات ثاني ثانوي</h1>${chaps}
+    const fu = P.finalUnlocked(S.att, g), fa = P.finalAttempts(S.att, fref), fbest = fa.length ? Math.max(...fa.map(a => Math.round(a.score / a.total * 100))) : null;
+    const chs = P.readyChapters(g).map(c => c.n || c.id).join('، ');
+    render(`<a class="back" href="#/">→ الرئيسية</a><h1 class="hero" style="font-size:28px;margin-top:4px">رياضيات ${gname} ثانوي</h1>${chaps}
       <div class="card"><div class="eyebrow">الاختبار النهائي</div><div class="row"><div class="tile" style="font-size:26px">${C.FINAL_EXAM_QUESTIONS}</div>
         <div class="grow"><div class="title">اختبار شامل</div><div class="sub">${C.FINAL_EXAM_QUESTIONS} سؤالًا مختلطًا من الفصول الجاهزة${chs ? ` (${chs})` : ''}${fbest !== null ? ` • أفضل نتيجة ${fbest}%` : ''}</div></div>
-        ${fu ? `<a class="btn" href="#/quiz/final">${fa.length ? 'أعد' : 'ابدأ'} ←</a>` : `<span class="sub">🔒 أنهِ اختبارات الفصول</span>`}</div></div>`);
+        ${fu ? `<a class="btn" href="#/quiz/final/${fref}">${fa.length ? 'أعد' : 'ابدأ'} ←</a>` : `<span class="sub">🔒 أنهِ اختبارات الفصول</span>`}</div></div>`);
   }
 
   /* ================= 4ب) شرح الدرس ================= */
@@ -165,6 +170,7 @@
   }
   function viewLesson(id) {
     const f = P.findLesson(id), c = contentOf(id);
+    if (f) S.grade = P.grade(f.ch);
     if (!f || !P.ready(id)) { render(`<div class="empty">هذا الدرس غير متاح بعد.<br><br><a class="btn ghost" href="#/course">رجوع</a></div>`); return; }
     const nx = nextReadyLesson(id), m = P.mastery(S.att, id);
     const body = c ? `
@@ -175,13 +181,13 @@
       ${c.examples.slice().sort((a, b) => a.lv - b.lv).map((ex, i) => exampleHtml(ex, i + 1)).join('')}`
       : `<div class="card"><div class="empty" style="padding:20px 0">شرح هذا الدرس قيد الإعداد. يمكنك اختبار نفسك الآن.</div></div>`;
     render(`<a class="back" href="#/course">→ الدروس</a>
-      <div class="lhead"><span class="lnum">${id}</span><h1 class="hero left">${esc(f.l.title)}</h1>${m.tries ? `<span class="chip ${m.cls}">${m.label}</span>` : ''}</div>
+      <div class="lhead"><span class="lnum">${num(id)}</span><h1 class="hero left">${esc(f.l.title)}</h1>${m.tries ? `<span class="chip ${m.cls}">${m.label}</span>` : ''}</div>
       ${body}
       <div class="card choose"><div class="title" style="font-size:19px">خلصت الدرس؟ اختر الخطوة التالية</div>
         <div class="sub" style="margin:2px 0 12px">الاختبار ${C.QUESTIONS_PER_LESSON} أسئلة جديدة في كل مرة، وستعرف مستواك فورًا.</div>
         <a class="btn block ghost" href="#/simple/${id}" style="margin-bottom:10px">ما فهمت؟ بسّطها أكثر، خطوة خطوة</a>
         <div class="qfoot" style="margin-top:0">
-          <a class="btn ghost" href="${nx ? '#/lesson/' + nx.id : '#/course'}">${nx ? `أكمل ← الدرس ${nx.id}` : 'أكمل ← العودة للدروس'}</a>
+          <a class="btn ghost" href="${nx ? '#/lesson/' + nx.id : '#/course'}">${nx ? `أكمل ← الدرس ${num(nx.id)}` : 'أكمل ← العودة للدروس'}</a>
           <a class="btn" href="#/quiz/lesson/${id}">اختبر نفسك</a></div></div>`);
   }
 
@@ -208,7 +214,7 @@
     }
     const s = L[SM.i], all = SM.k >= s.ps.length;
     render(`<a class="back" href="#/lesson/${id}">→ الشرح الكامل</a>
-      <div class="lhead"><span class="lnum">${id}</span><h1 class="hero left">${esc(f.l.title)}</h1></div>
+      <div class="lhead"><span class="lnum">${num(id)}</span><h1 class="hero left">${esc(f.l.title)}</h1></div>
       <div class="bar" style="margin-bottom:6px"><i style="width:${Math.round(SM.i / n * 100)}%"></i></div><div class="qcount">الخطوة ${SM.i + 1} من ${n}</div>
       <div class="card prose sm"><h3>${md(s.t)}</h3>${s.q ? `<div class="exq">${md(s.q)}</div>` : ''}
         ${s.ps.slice(0, SM.k).map((t, j) => `<p class="${j === SM.k - 1 ? 'new' : ''}">${s.ex ? `<b>${j + 1}.</b> ` : ''}${md(t)}</p>`).join('')}</div>
@@ -304,11 +310,11 @@
       const per = {}; q.qs.forEach((x, i) => { const r = per[x.lessonId] = per[x.lessonId] || { ok: 0, n: 0 }; r.n++; if (q.ans[i] === x.answer) r.ok++; });
       brk = `<div class="brk"><b>أداؤك حسب الدرس</b>` + Object.keys(per).sort().map(id => {
         const r = per[id], p = Math.round(r.ok / r.n * 100);
-        return `<div class="lrow"><span class="lnum">${id}</span><div class="bar"><i style="width:${p}%;background:${p >= 80 ? 'var(--green)' : p >= 50 ? '#d99a2b' : 'var(--red)'}"></i></div><span class="pct">${r.ok}/${r.n}</span>${p < 70 ? `<a class="link" href="#/lesson/${id}">راجع</a>` : ''}</div>`;
+        return `<div class="lrow"><span class="lnum">${num(id)}</span><div class="bar"><i style="width:${p}%;background:${p >= 80 ? 'var(--green)' : p >= 50 ? '#d99a2b' : 'var(--red)'}"></i></div><span class="pct">${r.ok}/${r.n}</span>${p < 70 ? `<a class="link" href="#/lesson/${id}">راجع</a>` : ''}</div>`;
       }).join('') + `</div>`;
     }
     const nx = isLesson ? nextReadyLesson(q.ref) : null;
-    const again = isLesson ? `#/quiz/lesson/${q.ref}?new=1` : isFix ? `#/quiz/fix/${q.ref}?new=1` : (q.kind === 'chapter' ? `#/quiz/chapter/${q.ref}?new=1` : '#/quiz/final?new=1');
+    const again = isLesson ? `#/quiz/lesson/${q.ref}?new=1` : isFix ? `#/quiz/fix/${q.ref}?new=1` : (q.kind === 'chapter' ? `#/quiz/chapter/${q.ref}?new=1` : `#/quiz/final/${q.ref}?new=1`);
     const relearn = isFix ? (wrong ? `<a class="btn ghost" href="#/fix/learn/${q.ref}">أعد الشرح والأمثلة</a>` : '')
       : (isLesson && wrong && contentOf(q.ref) ? `<a class="btn ghost" href="#/lesson/${q.ref}">راجع شرح الدرس</a>` : '');
     render(`<div class="card result"><div class="eyebrow" style="justify-content:center">${esc(q.title)}</div>
@@ -327,7 +333,7 @@
   function viewReview(all) {
     const L = S.last || DB.store.get(lastKey()); if (!L) return go('#/course');
     const q = L.quiz, rows = q.qs.map((x, i) => ({ x, i, ok: q.ans[i] === x.answer })).filter(r => all || !r.ok);
-    const cards = rows.map(({ x, i, ok }) => `<div class="rv"><div class="qcount">السؤال ${i + 1} • الدرس ${x.lessonId} ${ok ? '• ✓ إجابتك صحيحة' : (q.ans[i] < 0 ? '• لم تجب' : '• ✗ إجابتك خاطئة')}</div>
+    const cards = rows.map(({ x, i, ok }) => `<div class="rv"><div class="qcount">السؤال ${i + 1} • الدرس ${num(x.lessonId)} ${ok ? '• ✓ إجابتك صحيحة' : (q.ans[i] < 0 ? '• لم تجب' : '• ✗ إجابتك خاطئة')}</div>
       <div class="stem" style="font-size:17.5px">${rich(x.stem)}</div>${x.figure ? `<div class="fig">${x.figure}</div>` : ''}
       <div class="opts ${x.optFig ? 'figs' : ''}">${x.options.map((o, k) => {
         const cls = k === x.answer ? 'ok' : (k === q.ans[i] ? 'no' : '');
@@ -346,12 +352,12 @@
              ← تدريب موجّه بتصحيح فوري (#/fix/practice/مهارة) ← اختبار إتقان (#/quiz/fix/مهارة)
      لا تُعتبر المهارة محلولة إلا إذا أجبت كل أسئلة اختبار الإتقان صح؛ وإلا تبقى في اللوحة.
      التحليل نفسه (ما هي المهارات الضعيفة ولماذا) في progress.js ← P.skillStats */
-  const skillOk = key => /^\d+-\d+:[\w-]+$/.test(key || '') && P.ready(key.split(':')[0]) && E.templatesOf(key.split(':')[0]).some(t => t.fullId === key);
+  const skillOk = key => /^[ab]?\d+-\d+:[\w-]+$/.test(key || '') && P.ready(key.split(':')[0]) && E.templatesOf(key.split(':')[0]).some(t => t.fullId === key);
 
   function fixCard(w) {
     const info = P.skillInfo(w.key), last = Math.min(5, w.total);
     return `<div class="card fixcard"><div class="row" style="align-items:flex-start">
-      <span class="lnum">${w.lessonId}</span>
+      <span class="lnum">${num(w.lessonId)}</span>
       <div class="grow"><div class="title" style="font-size:18px">${esc(info.name)}</div>
         <div class="sub">أخطأت ${timesWord(w.wrongAll)} من ${w.total} • ${w.repeated ? '<b style="color:var(--red)">خطأ يتكرر</b>' : 'خطأ حديث'}</div>
         <div class="cause"><b>احتمال أنك تعاني من:</b> ${esc(info.cause)}</div></div></div>
@@ -387,7 +393,7 @@
     }
     render(`<a class="back" href="#/fix">→ معالجة الأخطاء</a>${stepper(1)}
       <h1 class="hero left" style="font-size:24px;margin:6px 0 4px">${esc(info.name)}</h1>
-      <div class="sub" style="margin-bottom:14px">الدرس ${lid}: ${esc(lessonTitle(lid))} • ${stat}</div>
+      <div class="sub" style="margin-bottom:14px">الدرس ${num(lid)}: ${esc(lessonTitle(lid))} • ${stat}</div>
       <div class="card diag"><div class="eyebrow">احتمال وش تعاني منه</div><p style="margin:0">${esc(info.cause)}</p></div>
       <div class="card tipcard"><div class="eyebrow">القاعدة الذهبية</div><p style="margin:0;font-weight:700">${esc(info.tip)}</p></div>
       ${c ? `<div class="card"><div class="eyebrow">الأسس التي تحتاجها</div><ul class="plain">${c.fundamentals.map(t => `<li>${md(t)}</li>`).join('')}</ul>
@@ -435,23 +441,42 @@
   }
   async function reloadData() { S.att = await DB.loadAttempts(); S.last = null; S.quiz = null; S.prac = null; paintAuthBtn(); route(); }
 
-  const SCHOOLS = ['الحديبية', 'سعود الفيصل', 'عثمان بن عفان'];
-  function openAuth() {
-    let tab = 'in';
+  const SCHOOLS = ['الحديبية', 'سعود الفيصل', 'عثمان بن عفان', 'أخرى'];
+  const YEARS = ['أولى ثانوي', 'ثاني ثانوي', 'ثالث ثانوي'];
+  /* ===== قفل الزائر: بعد المهلة لا مذاكرة ولا اختبار إلا بتسجيل الدخول ===== */
+  const GUEST = 'math.guestMs', limit = (C.GUEST_LIMIT_MINUTES || 0) * 60000;
+  const locked = () => limit > 0 && !DB.user() && (DB.store.get(GUEST) || 0) >= limit;
+  function gate() {
+    const on = locked(); app.inert = on;
+    if (on && !modal.querySelector('[data-gate]')) openAuth(true);
+  }
+  function startGate() {
+    const t = setInterval(() => {
+      if (!DB.user() && !document.hidden && !locked()) DB.store.set(GUEST, (DB.store.get(GUEST) || 0) + 1000);
+      gate();
+    }, 1000);
+    if (t && t.unref) t.unref();
+    gate();
+  }
+
+  function openAuth(lock) {
+    let tab = lock ? 'up' : 'in';
     const draw = () => {
       const up = tab === 'up';
-      modal.innerHTML = `<div class="modal" id="mbg"><div class="box">
+      modal.innerHTML = `<div class="modal" id="mbg" ${lock ? 'data-gate' : ''}><div class="box">
+        ${lock ? '<div class="note">سوِّ حساب أو سجّل دخول عشان تكمل المذاكرة والاختبارات ويُحفظ تقدمك.</div>' : ''}
         <div class="tabs"><button class="${up ? '' : 'on'}" data-t="in">تسجيل الدخول</button><button class="${up ? 'on' : ''}" data-t="up">إنشاء حساب</button></div>
         ${DB.mode === 'cloud' ? '' : '<div class="note"> يجب عليك تسجيل دخول ليرجعك اخر ماتوقفت.</div>'}
         ${up ? '<label class="field"><span>الاسم</span><input id="fn" autocomplete="name"></label>' : ''}
         <label class="field"><span>رقم الجوال أو البريد الإلكتروني</span><input id="fe" inputmode="email" autocomplete="username" dir="ltr" placeholder="05xxxxxxxx أو name@mail.com"></label>
         <label class="field"><span>كلمة المرور</span><input id="fp" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" dir="ltr"></label>
         ${up ? `<div class="field"><span>مدرستك</span><div class="schools">${SCHOOLS.map(s => `<label class="school"><input type="radio" name="sch" value="${s}"><b>${s}</b></label>`).join('')}</div></div>` : ''}
+        ${up ? `<div class="field"><span>سنة كم؟</span><div class="schools">${YEARS.map(y => `<label class="school"><input type="radio" name="yr" value="${y}"><b>${y}</b></label>`).join('')}</div></div>` : ''}
         <div class="err" id="err"></div>
         <button class="btn block" id="go">${up ? 'إنشاء الحساب' : 'دخول'}</button>
-        <button class="link" id="cancel" style="margin-top:8px">إلغاء</button></div></div>`;
+        ${lock ? '' : '<button class="link" id="cancel" style="margin-top:8px">إلغاء</button>'}</div></div>`;
       const $ = id => document.getElementById(id);
-      $('cancel').onclick = closeModal; $('mbg').onclick = e => { if (e.target.id === 'mbg') closeModal(); };
+      if (!lock) { $('cancel').onclick = closeModal; $('mbg').onclick = e => { if (e.target.id === 'mbg') closeModal(); }; }
       modal.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
       $('go').onclick = async () => {
         const err = $('err'); err.textContent = ''; err.style.color = ''; $('go').disabled = true;
@@ -462,10 +487,12 @@
             const name = $('fn').value.trim(), school = (modal.querySelector('input[name=sch]:checked') || {}).value;
             if (!name) throw new Error('اكتب اسمك');
             if (!school) throw new Error('اختر مدرستك');
-            const r = await DB.signUp({ name, id, password: pw, school });
+            const grade = (modal.querySelector('input[name=yr]:checked') || {}).value;
+            if (!grade) throw new Error('اختر سنتك الدراسية');
+            const r = await DB.signUp({ name, id, password: pw, school, grade });
             if (r.needConfirm) { err.style.color = 'var(--ok)'; err.textContent = 'تم إنشاء الحساب. افتح بريدك وفعّل الحساب ثم سجّل الدخول.'; $('go').disabled = false; return; }
           }
-          closeModal(); await reloadData(); toast('أهلًا ' + DB.user().name);
+          closeModal(); app.inert = false; await reloadData(); toast('أهلًا ' + DB.user().name);
         } catch (e) { err.textContent = e.message; $('go').disabled = false; }
       };
     };
@@ -473,7 +500,7 @@
   }
   authBtn.onclick = async () => {
     if (DB.user()) { if (await ask('تسجيل الخروج؟', 'خروج', 'إلغاء')) { await DB.signOut(); await reloadData(); } }
-    else openAuth();
+    else openAuth(false);
   };
 
   /* ================= 9) الموجّه ================= */
@@ -483,7 +510,7 @@
     const seg = path.split('/').filter(Boolean);
     if (fresh) { if (window.__MEM_ROUTE) mem = '#' + path; else history.replaceState(null, '', '#' + path); if (seg[0] === 'quiz') DB.store.del(sessKey()); }
     if (!seg.length) return viewHome();
-    if (seg[0] === 'course') return viewCourse();
+    if (seg[0] === 'course') return viewCourse(seg[1]);
     if (seg[0] === 'lesson') return viewLesson(seg[1]);
     if (seg[0] === 'simple') return viewSimple(seg[1]);
     if (seg[0] === 'fix') return seg[1] === 'learn' ? viewFixLearn(seg[2]) : seg[1] === 'practice' ? viewFixPractice(seg[2]) : viewFix();
@@ -498,7 +525,9 @@
   if (gh && C.GITHUB_USER) { gh.href = 'https://github.com/' + encodeURIComponent(C.GITHUB_USER); gh.querySelector('b').textContent = C.GITHUB_USER; }
 
   (async function boot() {
-    await DB.init(); S.att = await DB.loadAttempts(); paintAuthBtn(); route();
+    // أي تعطّل في الاتصال بالقاعدة لا يمنع رسم الصفحة: نكمل بالنسخة المحلية
+    try { await DB.init(); S.att = await DB.loadAttempts(); } catch (e) { console.warn('boot', e); }
+    paintAuthBtn(); route(); startGate();
   })();
   window.__app = S;     // للمراجعة والاختبار الآلي
 })();

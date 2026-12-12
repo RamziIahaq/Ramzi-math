@@ -80,9 +80,9 @@
         const n = U.int(2, 7), even = n % 2 === 0, good = even ? '|x|' : 'x';
         const wrong = U.uniq([even ? 'x' : '|x|', '-x', `x^${n}`, `x^{${n + 1}}`].filter(t => t !== good));
         return {
-          stem: `بسّط $\\sqrt[${n}]{x^{${n}}}$ لأي عدد حقيقي $x$.`,
+          stem: `بسّط $${rad(n, `x^{${n}}`)}$ لأي عدد حقيقي $x$.`,
           correct: `$${good}$`, wrong: wrong.map(t => `$${t}$`),
-          solution: even ? [`الدليل $${n}$ زوجي، والجذر الزوجي الرئيس غير سالب.`, `لذلك $\\sqrt[${n}]{x^{${n}}} = |x|$ (مثلًا عند $x = -2$ الناتج $2$).`] : [`الدليل $${n}$ فردي، والجذر الفردي يحافظ على الإشارة.`, `لذلك $\\sqrt[${n}]{x^{${n}}} = x$.`],
+          solution: even ? [`الدليل $${n}$ زوجي، والجذر الزوجي الرئيس غير سالب.`, `لذلك $${rad(n, `x^{${n}}`)} = |x|$ (مثلًا عند $x = -2$ الناتج $2$).`] : [`الدليل $${n}$ فردي، والجذر الفردي يحافظ على الإشارة.`, `لذلك $\\sqrt[${n}]{x^{${n}}} = x$.`],
           verify: () => [-3, -2, -1, 1, 2, 3].every(x => { const v = Math.pow(x, n), root = even ? Math.pow(v, 1 / n) : Math.sign(v) * Math.pow(Math.abs(v), 1 / n); return Math.abs(root - (even ? Math.abs(x) : x)) < 1e-9; }),
         };
       },

@@ -7,7 +7,8 @@
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text,
-  school text,      -- الحديبية | سعود الفيصل | عثمان بن عفان
+  school text,      -- الحديبية | سعود الفيصل | عثمان بن عفان | أخرى
+  grade text,       -- أولى ثانوي | ثاني ثانوي | ثالث ثانوي
   contact text,     -- رقم الجوال (966...) أو البريد الذي سجّل به
   created_at timestamptz not null default now()
 );
@@ -15,8 +16,8 @@ create table if not exists public.profiles (
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, display_name, school, contact)
-  values (new.id, coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)), new.raw_user_meta_data->>'school', new.raw_user_meta_data->>'contact')
+  insert into public.profiles (id, display_name, school, contact, grade)
+  values (new.id, coalesce(new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)), new.raw_user_meta_data->>'school', new.raw_user_meta_data->>'contact', new.raw_user_meta_data->>'grade')
   on conflict (id) do nothing;
   return new;
 end $$;
@@ -26,7 +27,7 @@ create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
 -- ترقية قاعدة قديمة: يضيف عمودي المدرسة والتواصل إذا لم يكونا موجودين (آمن لو أعدت التشغيل)
-alter table public.profiles add column if not exists school text, add column if not exists contact text;
+alter table public.profiles add column if not exists school text, add column if not exists contact text, add column if not exists grade text;
 
 -- 2) جدول المحاولات: كل اختبار ينهيه الطالب يُحفظ هنا
 --    kind: lesson (درس) | chapter (اختبار فصل) | final (نهائي) | fix (اختبار إتقان من «معالجة الأخطاء»)
@@ -56,6 +57,10 @@ drop policy if exists "attempts_select_own" on public.attempts;
 create policy "attempts_select_own" on public.attempts for select using (auth.uid() = user_id);
 drop policy if exists "attempts_insert_own" on public.attempts;
 create policy "attempts_insert_own" on public.attempts for insert with check (auth.uid() = user_id);
+
+-- صلاحيات الجدول مطلوبة بالإضافة إلى RLS؛ كل مستخدم مسجل يرى ويضيف محاولاته فقط.
+grant select on public.profiles to authenticated;
+grant select, insert on public.attempts to authenticated;
 
 -- 4) عرض للمشرف (تراه أنت من Table Editor ولا يراه الطلاب):
 create or replace view public.supervisor_summary as
